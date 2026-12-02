@@ -2,9 +2,11 @@
 #
 # Runs the official code-review plugin through anthropics/claude-code-action,
 # authenticated with the organization secret CLAUDE_CODE_OAUTH_TOKEN (a token
-# created with `claude setup-token` on Excello's Team plan). Comments are
-# posted as github-actions[bot] with this run's GITHUB_TOKEN, so no extra
-# GitHub App is needed.
+# created with `claude setup-token` on Excello's Team plan, valid one year).
+# Its expiry date is the organization variable CLAUDE_CODE_OAUTH_TOKEN_EXPIRES;
+# Kalulu-Languages opens a reminder issue a month before it.
+# Comments are posted as github-actions[bot] with this run's GITHUB_TOKEN, so
+# no extra GitHub App is needed.
 #
 # Skipped on purpose:
 # - pull requests from forks: GitHub withholds secrets from them, so the run
@@ -12,6 +14,9 @@
 # - Dependabot: its runs only see Dependabot secrets.
 # A new review on an existing pull request: re-run this workflow from the
 # pull request's Checks tab.
+#
+# When the review fails, a comment on the pull request says why it most
+# likely did and how to renew the token.
 name: Pull request review
 
 on:
@@ -39,7 +44,8 @@ jobs:
         with:
           fetch-depth: 1
 
-      - uses: anthropics/claude-code-action@v1
+      - id: review
+        uses: anthropics/claude-code-action@v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -48,3 +54,42 @@ jobs:
           prompt: "/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}"
           claude_args: >-
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh pr list:*),Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh search:*)"
+
+      - name: Explain the failure on the pull request
+        if: failure() && steps.review.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          EXPIRES: ${{ vars.CLAUDE_CODE_OAUTH_TOKEN_EXPIRES }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          marker='<!-- pr-review-failure -->'
+          today=$(date -u +%F)
+          if [ "$HAS_TOKEN" != "true" ]; then
+            cause="The organization secret \`CLAUDE_CODE_OAUTH_TOKEN\` is **missing** for this repository."
+          elif [ -n "$EXPIRES" ] && [[ ! "$today" < "$EXPIRES" ]]; then
+            cause="The review token **expired on $EXPIRES**: tokens made by \`claude setup-token\` last one year."
+          else
+            cause="The most likely cause is the review token \`CLAUDE_CODE_OAUTH_TOKEN\`: expired early, revoked, or its account out of usage. It is recorded as valid until ${EXPIRES:-an unrecorded date}. The [run log]($RUN_URL) has the exact error."
+          fi
+          body="$marker
+          ## Automatic review failed
+
+          $cause
+
+          **To renew the token** (an owner of the Excello-Recherche-Education organization, signed in to Excello's Claude Team plan):
+
+          1. \`claude setup-token\` — signs in in the browser and prints a token valid one year.
+          2. \`gh secret set CLAUDE_CODE_OAUTH_TOKEN --org Excello-Recherche-Education --visibility selected --repos Kalulu-Frontend,Kalulu-Backend,Kalulu-Language-Lambda,Kalulu-Languages,Kalulu-Languages-Checker,Kalulu-Manuals,Kalulu-ProfTool,Kalulu-Booklets,Kalulu-Fonts\` — paste the token when asked.
+          3. \`gh variable set CLAUDE_CODE_OAUTH_TOKEN_EXPIRES --org Excello-Recherche-Education --visibility selected --repos Kalulu-Frontend,Kalulu-Backend,Kalulu-Language-Lambda,Kalulu-Languages,Kalulu-Languages-Checker,Kalulu-Manuals,Kalulu-ProfTool,Kalulu-Booklets,Kalulu-Fonts --body <today + 1 year, YYYY-MM-DD>\`
+          4. Re-run this workflow from the Checks tab.
+
+          [Run log]($RUN_URL)"
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\")))][0].id // empty")
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -f body="$body" > /dev/null
+          else
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "$body"
+          fi
