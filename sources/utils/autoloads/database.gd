@@ -214,7 +214,7 @@ func get_word_id_from_text(text: String) -> int:
 
 
 func get_syllables_for_lesson(lesson_nb: int, only_new: bool = false) -> Array[Dictionary]:
-	var query: String = "SELECT Syllables.ID, Syllables.Syllable as Grapheme, VerifiedCount.LessonNb FROM Syllables
+	var query: String = "SELECT DISTINCT Syllables.ID, Syllables.Syllable as Grapheme, VerifiedCount.LessonNb FROM Syllables
 	 INNER JOIN 
 	(SELECT SyllableID, count() as Count FROM GPsInSyllables 
 		INNER JOIN GPsInLessons ON GPsInLessons.GPID = GPsInSyllables.GPID 
@@ -296,7 +296,7 @@ FROM Words
 
 func get_words_with_silent_gp_for_lesson(lesson_nb: int, only_new: bool = false, min_length: int = 2, max_length: int = 6) -> Array[Dictionary]:
 	var parameters: Array = []
-	var query: String = "SELECT Words.ID, Words.Word, MaxLessonNb as LessonNb
+	var query: String = "SELECT DISTINCT Words.ID, Words.Word, MaxLessonNb as LessonNb
 FROM Words
 	 INNER JOIN 
 	(SELECT WordID, count() as Count FROM GPsInWords 
