@@ -84,16 +84,6 @@ func _texts(rows: Array, key: String) -> Array[String]:
 	return texts
 
 
-# get_syllables_for_lesson(only_new) and get_words_with_silent_gp_for_lesson(only_new)
-# return an entry once per GP of it the lesson teaches, which this test is not about.
-func _distinct_texts(rows: Array, key: String) -> Array[String]:
-	var texts: Array[String] = []
-	for text: String in _texts(rows, key):
-		if not texts.has(text):
-			texts.append(text)
-	return texts
-
-
 func test_a_version_2_pack_marks_booklet_only_entries_in_three_tables() -> void:
 	_open()
 	assert_eq(Database.booklet_only_tables, BOOKLET_TABLES)
@@ -110,13 +100,21 @@ func test_booklet_only_words_are_left_out() -> void:
 	assert_eq(_texts(Database.get_words_for_lesson(1), "Word"), ["la", "lae", "lala"] as Array[String])
 	assert_eq(_texts(Database.get_words_for_lesson(1, true), "Word"), ["la", "lae", "lala"] as Array[String])
 	assert_eq(_texts(Database.get_words_with_silent_gp_for_lesson(1), "Word"), ["lae"] as Array[String])
-	assert_eq(_distinct_texts(Database.get_words_with_silent_gp_for_lesson(1, true), "Word"), ["lae"] as Array[String])
+	assert_eq(_texts(Database.get_words_with_silent_gp_for_lesson(1, true), "Word"), ["lae"] as Array[String])
 
 
 func test_booklet_only_syllables_are_left_out() -> void:
 	_open()
 	assert_eq(_texts(Database.get_syllables_for_lesson(1), "Grapheme"), ["la"] as Array[String])
-	assert_eq(_distinct_texts(Database.get_syllables_for_lesson(1, true), "Grapheme"), ["la"] as Array[String])
+	assert_eq(_texts(Database.get_syllables_for_lesson(1, true), "Grapheme"), ["la"] as Array[String])
+
+
+# "la" is made of two GPs that lesson 1 both teaches: the only_new join matches it
+# once per GP, and it must still come back once, as get_words_for_lesson() does.
+func test_a_new_entry_comes_back_once_whatever_its_number_of_new_gps() -> void:
+	_open()
+	assert_eq(Database.get_syllables_for_lesson(1, true).size(), 1)
+	assert_eq(Database.get_words_with_silent_gp_for_lesson(1, true).size(), 1)
 
 
 func test_booklet_only_sentences_are_left_out() -> void:
