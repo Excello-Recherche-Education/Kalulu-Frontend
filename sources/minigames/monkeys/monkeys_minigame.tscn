@@ -94,11 +94,13 @@ offset_right = 360.0
 offset_bottom = 20.0
 theme_override_colors/default_color = Color(0, 0, 0, 1)
 theme_override_fonts/normal_font = ExtResource("10_ebf48")
-theme_override_font_sizes/normal_font_size = 110
 bbcode_enabled = true
 text = "gf[color=green]m[/color]"
 horizontal_alignment = 1
 vertical_alignment = 1
+resize_font_to_fit = true
+minimum_font_size = 40
+maximum_font_size = 110
 
 [node name="Caterpillar" type="Sprite2D" parent="GameRoot/TextPlank" index="1" unique_id=229164884]
 position = Vector2(261, -224.99988)

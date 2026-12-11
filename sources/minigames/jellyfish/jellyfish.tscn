@@ -4,8 +4,6 @@
 [ext_resource type="Script" uid="uid://b1lfi4hen3e7" path="res://sources/minigames/jellyfish/jellyfish.gd" id="1_06uwq"]
 [ext_resource type="PackedScene" uid="uid://cn2rw06pltyiu" path="res://sources/utils/fx/right.tscn" id="2_edt4e"]
 [ext_resource type="PackedScene" uid="uid://cge0uyn30tcpv" path="res://sources/utils/fx/highlight.tscn" id="3_5uhvd"]
-[ext_resource type="Script" uid="uid://d5qkkg88431w" path="res://sources/utils/percent_margin_container.gd" id="3_vllju"]
-[ext_resource type="PackedScene" uid="uid://bgio7muqck2bu" path="res://sources/utils/auto_size_label.tscn" id="4_26xiq"]
 [ext_resource type="Texture2D" uid="uid://c34sgkbvr3h8q" path="res://assets/minigames/minigame_ui/graphic/primary_text_box.png" id="6_ah5ir"]
 [ext_resource type="SpriteFrames" uid="uid://dijfxjt76waan" path="res://sources/minigames/jellyfish/pink_jellyfish_animations_body.tres" id="6_jfr88"]
 [ext_resource type="PackedScene" uid="uid://dlmbxcgiv8tpr" path="res://sources/utils/fx/wrong.tscn" id="6_w1tlu"]
@@ -94,33 +92,19 @@ position = Vector2(200, 242)
 scale = Vector2(0.471, 0.471)
 texture = ExtResource("6_ah5ir")
 
-[node name="PercentMarginContainer" type="Container" parent="SpriteControl/TextBox_Sprite2D" unique_id=1086145076]
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = -297.0
-offset_top = -114.5
-offset_right = -297.0
-offset_bottom = -114.5
-grow_horizontal = 2
-grow_vertical = 2
-script = ExtResource("3_vllju")
-margin_left_ratio = 0.2
-margin_top_ratio = 0.1
-margin_right_ratio = 0.2
-margin_bottom_ratio = 0.2
-
-[node name="AspectRatioContainer" type="AspectRatioContainer" parent="SpriteControl/TextBox_Sprite2D/PercentMarginContainer" unique_id=884235728]
-layout_mode = 2
-
-[node name="AutoSizeLabel" parent="SpriteControl/TextBox_Sprite2D/PercentMarginContainer/AspectRatioContainer" unique_id=946321664 instance=ExtResource("4_26xiq")]
+[node name="Label" type="Label" parent="SpriteControl/TextBox_Sprite2D" unique_id=1172353947]
 unique_name_in_owner = true
-layout_mode = 2
-
-[node name="Label" parent="SpriteControl/TextBox_Sprite2D/PercentMarginContainer/AspectRatioContainer/AutoSizeLabel" index="0" unique_id=1172353947]
+offset_left = -225.0
+offset_top = -102.5
+offset_right = 225.0
+offset_bottom = 79.5
 theme_override_colors/font_color = Color(0, 0, 0, 1)
-text = ""
 label_settings = ExtResource("9_ah5ir")
+horizontal_alignment = 1
+vertical_alignment = 1
+resize_font_to_fit = true
+minimum_font_size = 50
+maximum_font_size = 145
 
 [node name="AnimatedSprite2D_Arms" type="AnimatedSprite2D" parent="SpriteControl" unique_id=1825015543]
 unique_name_in_owner = true
@@ -145,5 +129,3 @@ unique_name_in_owner = true
 position = Vector2(200, 242)
 
 [connection signal="gui_input" from="." to="." method="_on_gui_input"]
-
-[editable path="SpriteControl/TextBox_Sprite2D/PercentMarginContainer/AspectRatioContainer/AutoSizeLabel"]

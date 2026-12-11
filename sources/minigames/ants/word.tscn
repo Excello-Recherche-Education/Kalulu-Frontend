@@ -64,12 +64,17 @@ expand_mode = 1
 [node name="Label" type="Label" parent="." unique_id=2012503970]
 unique_name_in_owner = true
 layout_mode = 0
-offset_right = 440.0
+offset_left = 30.0
+offset_top = 16.0
+offset_right = 410.0
 offset_bottom = 144.0
 text = "Toto"
 label_settings = ExtResource("3_3galy")
 horizontal_alignment = 1
 vertical_alignment = 1
+resize_font_to_fit = true
+minimum_font_size = 24
+maximum_font_size = 60
 
 [node name="Right_Stars" parent="." unique_id=274261611 instance=ExtResource("7_w87cx")]
 position = Vector2(220, 72)
