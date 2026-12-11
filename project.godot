@@ -14,7 +14,7 @@ config/name="Kalulu"
 config/description="Open-source educational app to teach reading skills using Godot, based on the graphemic method, designed for children aged 5+"
 config/version="3.1.6"
 run/main_scene="res://sources/menus/splash_screen/splash_screen.tscn"
-config/features=PackedStringArray("4.7", "Forward Plus")
+config/features=PackedStringArray("4.8", "Forward Plus")
 boot_splash/bg_color=Color(0.141176, 0.141176, 0.141176, 1)
 config/icon="res://assets/kalulu_icon.png"
 custom/unlock_everything=false
@@ -36,7 +36,7 @@ ServerManager="*res://sources/utils/autoloads/server_manager.tscn"
 UnicodeNormalizer="*res://sources/utils/autoloads/unicode_normalizer.gd"
 UserDataManager="*res://sources/utils/autoloads/user_data_manager.gd"
 Utils="*res://sources/utils/autoloads/utils.gd"
-Validation="*uid://bv3og5utuwv0c"
+Validation="*res://addons/godot-form-validator/validation.gd"
 UpdateManager="*res://sources/utils/autoloads/update_manager.gd"
 
 [debug]
@@ -79,13 +79,47 @@ theme/custom_font="uid://bw8cb4e0a7ayj"
 
 left_click={
 "deadzone": 0.5,
-"events": [Object(InputEventMouseButton,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"button_mask":1,"position":Vector2(259, 38),"global_position":Vector2(267, 118),"factor":1.0,"button_index":1,"canceled":false,"pressed":true,"double_click":false,"script":null)
-]
+"events": [Object(InputEventMouseButton,
+"resource_local_to_scene": false,
+"resource_name": "",
+"device": -1,
+"window_id": 0,
+"alt_pressed": false,
+"shift_pressed": false,
+"ctrl_pressed": false,
+"meta_pressed": false,
+"button_mask": 1,
+"position": Vector2(259, 38),
+"global_position": Vector2(267, 118),
+"factor": 1.0,
+"button_index": 1,
+"canceled": false,
+"pressed": true,
+"double_click": false,
+"script": null
+)]
 }
 right_click={
 "deadzone": 0.5,
-"events": [Object(InputEventMouseButton,"resource_local_to_scene":false,"resource_name":"","device":-1,"window_id":0,"alt_pressed":false,"shift_pressed":false,"ctrl_pressed":false,"meta_pressed":false,"button_mask":0,"position":Vector2(0, 0),"global_position":Vector2(0, 0),"factor":1.0,"button_index":2,"canceled":false,"pressed":false,"double_click":false,"script":null)
-]
+"events": [Object(InputEventMouseButton,
+"resource_local_to_scene": false,
+"resource_name": "",
+"device": -1,
+"window_id": 0,
+"alt_pressed": false,
+"shift_pressed": false,
+"ctrl_pressed": false,
+"meta_pressed": false,
+"button_mask": 0,
+"position": Vector2(0, 0),
+"global_position": Vector2(0, 0),
+"factor": 1.0,
+"button_index": 2,
+"canceled": false,
+"pressed": false,
+"double_click": false,
+"script": null
+)]
 }
 
 [input_devices]
