@@ -39,6 +39,7 @@ theme_override_constants/separation = 12
 
 [node name="NameLabel" type="Label" parent="StudentContainer/MarginContainer/VBoxContainer" unique_id=1753874763]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 54)
 layout_mode = 2
 mouse_filter = 2
 theme_type_variation = &"CardLabel"
@@ -46,6 +47,9 @@ horizontal_alignment = 1
 vertical_alignment = 1
 clip_text = true
 text_overrun_behavior = 3
+resize_font_to_fit = true
+minimum_font_size = 24
+maximum_font_size = 42
 
 [node name="PasswordVisualizer" parent="StudentContainer/MarginContainer/VBoxContainer" unique_id=165257522 instance=ExtResource("1_7chbh")]
 unique_name_in_owner = true

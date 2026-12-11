@@ -18,11 +18,17 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_left = 10.0
+offset_top = 8.0
+offset_right = -10.0
+offset_bottom = -8.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_font_sizes/font_size = 44
 horizontal_alignment = 1
 vertical_alignment = 1
+resize_font_to_fit = true
+minimum_font_size = 20
+maximum_font_size = 44
 
 [node name="GardenAnimal" type="TextureRect" parent="." unique_id=1204418774]
 unique_name_in_owner = true
@@ -45,11 +51,17 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_left = 10.0
+offset_top = 8.0
+offset_right = -10.0
+offset_bottom = -8.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_font_sizes/font_size = 44
 horizontal_alignment = 1
 vertical_alignment = 1
+resize_font_to_fit = true
+minimum_font_size = 20
+maximum_font_size = 44
 
 [node name="StatusOptionButton" type="OptionButton" parent="." unique_id=1204418777]
 unique_name_in_owner = true

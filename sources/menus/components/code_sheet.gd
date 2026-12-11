@@ -33,6 +33,8 @@ const COLUMNS: int = 2
 const TITLE_FONT_SIZE: int = 44
 const SECTION_FONT_SIZE: int = 32
 const TEXT_FONT_SIZE: int = 28
+## The smallest a long student name is printed at before it overflows its row.
+const NAME_MIN_FONT_SIZE: int = 16
 const STUDENTS_PER_COLUMN: int = 16
 const STUDENTS_PER_PAGE: int = STUDENTS_PER_COLUMN * COLUMNS
 const PAGE_SIZE: Vector2 = Vector2(1920, 1080)
@@ -261,9 +263,16 @@ static func _build_student_row(student_data: StudentData) -> HBoxContainer:
 
 	var name_label: Label = Label.new()
 	name_label.text = printed_name(student_data)
-	name_label.set("theme_override_font_sizes/font_size", TEXT_FONT_SIZE)
 	name_label.set("theme_override_colors/font_color", Color.BLACK)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# A long name shrinks to the room the row leaves it instead of pushing the
+	# codes off the page. A fitted label asks its container for no height of its
+	# own, so the row is given one line at the printed size.
+	name_label.resize_font_to_fit = true
+	name_label.minimum_font_size = NAME_MIN_FONT_SIZE
+	name_label.maximum_font_size = TEXT_FONT_SIZE
+	name_label.custom_minimum_size.y = ceilf(name_label.get_theme_font(&"font").get_height(TEXT_FONT_SIZE))
+	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(name_label)
 
 	var visualizer: PasswordVisualizer = PASSWORD_VISUALIZER_SCENE.instantiate() as PasswordVisualizer
