@@ -242,14 +242,17 @@ stretch_mode = 3
 [node name="Label" type="Label" parent="GameRoot/ControlText/TextureRectOutlineDotted/TextureRectTextBox" index="0" unique_id=1229572097]
 unique_name_in_owner = true
 layout_mode = 0
+offset_left = 60.0
 offset_top = 11.0
-offset_right = 1024.0
+offset_right = 964.0
 offset_bottom = 212.0
-theme_override_font_sizes/font_size = 100
 text = "abc"
 label_settings = ExtResource("17_47luc")
 horizontal_alignment = 1
 vertical_alignment = 1
+resize_font_to_fit = true
+minimum_font_size = 50
+maximum_font_size = 160
 
 [node name="WrongFX" parent="GameRoot" parent_id_path=PackedInt32Array(1053321881) index="13" unique_id=81753671 instance=ExtResource("19_wi3c5")]
 unique_name_in_owner = true
