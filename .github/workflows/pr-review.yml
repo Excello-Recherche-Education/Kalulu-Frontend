@@ -17,6 +17,14 @@
 #
 # When the review fails, a comment on the pull request says why it most
 # likely did and how to renew the token.
+#
+# When the review succeeds without flagging anything, the pull request says
+# so too. The code-review plugin posts its own "No issues found" comment only
+# when it went all the way through; when its first check decides the pull
+# request needs no review (trivial, automated, "already commented"), it stops
+# without a word, and the pull request showed nothing at all. The last step
+# posts the reviewer's final message instead, so the reason is on the pull
+# request.
 name: Pull request review
 
 on:
@@ -43,6 +51,10 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 1
+
+      # Comments made after this instant are the review's own.
+      - id: start
+        run: echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       - id: review
         uses: anthropics/claude-code-action@v1
@@ -88,6 +100,68 @@ jobs:
           [Run log]($RUN_URL)"
           existing=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
             --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\")))][0].id // empty")
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -f body="$body" > /dev/null
+          else
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "$body"
+          fi
+
+      - name: Report a review that flagged nothing
+        if: success() && steps.review.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          STARTED: ${{ steps.start.outputs.at }}
+          EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          marker='<!-- pr-review-result -->'
+          bot='github-actions[bot]'
+          # The reviewer's last words: the plugin's summary, or why it stopped.
+          final=""
+          if [ -n "$EXECUTION_FILE" ] && [ -f "$EXECUTION_FILE" ]; then
+            final=$(jq -r '[.[] | select(.type == "result")] | last | .result // empty' "$EXECUTION_FILE" 2>/dev/null || true)
+          fi
+          inline=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/comments" --paginate \
+            --jq "[.[] | select(.user.login == \"$bot\" and .created_at >= \"$STARTED\")] | length" | awk '{s+=$1} END {print s+0}')
+          summary=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq "[.[] | select(.user.login == \"$bot\" and .created_at >= \"$STARTED\" and (.body | startswith(\"## Code review\")))] | length" | awk '{s+=$1} END {print s+0}')
+          {
+            echo "## Pull request review"
+            echo ""
+            echo "- Inline comments posted: $inline"
+            echo "- Plugin summary comment posted: $summary"
+            echo ""
+            echo "${final:-_(no final message recorded)_}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$inline" -gt 0 ]; then
+            echo "The review flagged $inline issue(s) inline; nothing to add."
+            exit 0
+          fi
+          if [ "$summary" -gt 0 ]; then
+            echo "The review posted its own summary; nothing to add."
+            exit 0
+          fi
+          short_sha=${HEAD_SHA:0:7}
+          if printf '%s' "$final" | grep -qi 'no issues found'; then
+            headline="## ✅ Automatic review: no issues found"
+            detail="The automatic review checked commit \`$short_sha\` for bugs, and against the repository's agent instructions where it has some, and found nothing to flag."
+          else
+            headline="## ✅ Automatic review: nothing to flag"
+            detail="The automatic review looked at commit \`$short_sha\` and stopped before a full review, so nothing was flagged. Its reason:"
+          fi
+          quoted=$(printf '%s\n' "${final:-No reason was recorded; see the run log.}" | sed 's/^/> /')
+          body="$marker
+          $headline
+
+          $detail
+
+          $quoted
+
+          A new review: re-run the *Pull request review* workflow from the Checks tab. [Run log]($RUN_URL)"
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq "[.[] | select(.user.login == \"$bot\" and (.body | startswith(\"$marker\")))][0].id // empty" | head -n 1)
           if [ -n "$existing" ]; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -f body="$body" > /dev/null
           else
