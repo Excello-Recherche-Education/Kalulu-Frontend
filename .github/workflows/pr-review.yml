@@ -20,11 +20,12 @@
 #
 # When the review succeeds without flagging anything, the pull request says
 # so too. The code-review plugin posts its own "No issues found" comment only
-# when it went all the way through; when its first check decides the pull
-# request needs no review (trivial, automated, "already commented"), it stops
-# without a word, and the pull request showed nothing at all. The last step
-# posts the reviewer's final message instead, so the reason is on the pull
-# request.
+# when it went all the way through. When it stops earlier -- its first check
+# decides the pull request needs no review, or the session simply ends before
+# the review does, which the action still reports as a success -- it says
+# nothing, and the pull request showed nothing at all. The last step then posts
+# the reviewer's final message, under a heading that says no review was done,
+# never as a pass; a later attempt that does review replaces that comment.
 name: Pull request review
 
 on:
@@ -135,12 +136,15 @@ jobs:
             echo ""
             echo "${final:-_(no final message recorded)_}"
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$inline" -gt 0 ]; then
-            echo "The review flagged $inline issue(s) inline; nothing to add."
-            exit 0
-          fi
-          if [ "$summary" -gt 0 ]; then
-            echo "The review posted its own summary; nothing to add."
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq "[.[] | select(.user.login == \"$bot\" and (.body | startswith(\"$marker\")))][0].id // empty" | head -n 1)
+          if [ "$inline" -gt 0 ] || [ "$summary" -gt 0 ]; then
+            echo "The review left its own verdict; nothing to add."
+            # An earlier attempt may have stopped short and said so: this one
+            # reviewed, so that note no longer stands.
+            if [ -n "$existing" ]; then
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/comments/$existing"
+            fi
             exit 0
           fi
           short_sha=${HEAD_SHA:0:7}
@@ -148,8 +152,8 @@ jobs:
             headline="## ✅ Automatic review: no issues found"
             detail="The automatic review checked commit \`$short_sha\` for bugs, and against the repository's agent instructions where it has some, and found nothing to flag."
           else
-            headline="## ✅ Automatic review: nothing to flag"
-            detail="The automatic review looked at commit \`$short_sha\` and stopped before a full review, so nothing was flagged. Its reason:"
+            headline="## Automatic review: stopped before reviewing"
+            detail="The automatic review on commit \`$short_sha\` ended before it reviewed the code, so this is not a pass. Its last words:"
           fi
           quoted=$(printf '%s\n' "${final:-No reason was recorded; see the run log.}" | sed 's/^/> /')
           body="$marker
@@ -160,8 +164,6 @@ jobs:
           $quoted
 
           A new review: re-run the *Pull request review* workflow from the Checks tab. [Run log]($RUN_URL)"
-          existing=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
-            --jq "[.[] | select(.user.login == \"$bot\" and (.body | startswith(\"$marker\")))][0].id // empty" | head -n 1)
           if [ -n "$existing" ]; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -f body="$body" > /dev/null
           else
