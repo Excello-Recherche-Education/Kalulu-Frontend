@@ -65,6 +65,13 @@ jobs:
           plugin_marketplaces: "https://github.com/anthropics/claude-plugins-official.git"
           plugins: "code-review@claude-plugins-official"
           prompt: "/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}"
+          # The review launches its agents in the background by default, and the
+          # action ends the session as soon as the main agent ends its turn -- so
+          # about four runs in ten stopped a dozen seconds in, saying "I'll wait
+          # for their results", and reviewed nothing. With background tasks off,
+          # the agents run in the foreground and the review waits for them.
+          settings: |
+            {"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}
           claude_args: >-
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh pr list:*),Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh search:*)"
 
