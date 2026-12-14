@@ -46,6 +46,7 @@ alignment = 0
 
 [node name="TopRow" type="HBoxContainer" parent="PanelContainer/QuestionContainer/VBoxContainer" parent_id_path=PackedInt32Array(166746788) index="0" unique_id=1825765088]
 layout_mode = 2
+theme_override_constants/separation = 48
 
 [node name="SummaryLines" type="VBoxContainer" parent="PanelContainer/QuestionContainer/VBoxContainer/TopRow" index="0" unique_id=606916318]
 layout_mode = 2
@@ -61,21 +62,25 @@ autowrap_mode = 3
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"CardHeading"
+autowrap_mode = 3
 
 [node name="EducationMethod" type="Label" parent="PanelContainer/QuestionContainer/VBoxContainer/TopRow/SummaryLines" index="2" unique_id=1650248119]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"CardHeading"
+autowrap_mode = 3
 
 [node name="DevicesCount" type="Label" parent="PanelContainer/QuestionContainer/VBoxContainer/TopRow/SummaryLines" index="3" unique_id=1474085084]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"CardHeading"
+autowrap_mode = 3
 
 [node name="StudentsCount" type="Label" parent="PanelContainer/QuestionContainer/VBoxContainer/TopRow/SummaryLines" index="4" unique_id=310898875]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"CardHeading"
+autowrap_mode = 3
 
 [node name="SaveAllCodesButton" type="Button" parent="PanelContainer/QuestionContainer/VBoxContainer/TopRow" index="1" unique_id=606916319]
 unique_name_in_owner = true
@@ -84,6 +89,7 @@ layout_mode = 2
 size_flags_vertical = 0
 theme_type_variation = &"PrimaryButton"
 text = "SAVE_ALL_CODES"
+autowrap_mode = 3
 
 [node name="RecapScroll" type="ScrollContainer" parent="PanelContainer/QuestionContainer/VBoxContainer" parent_id_path=PackedInt32Array(166746788) index="1" unique_id=1868348724]
 unique_name_in_owner = true
