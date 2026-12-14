@@ -17,6 +17,7 @@
 [ext_resource type="Texture2D" uid="uid://60x0ykce3opm" path="res://assets/menus/icons/download_codes.svg" id="17_codes"]
 [ext_resource type="Texture2D" uid="uid://cmxmweix4fig2" path="res://assets/menus/icons/add_student.svg" id="18_addstu"]
 [ext_resource type="Texture2D" uid="uid://1lpqu41tyc74" path="res://assets/menus/icons/add_device.svg" id="19_adddev"]
+[ext_resource type="Script" uid="uid://dtklyhywsl8e7" path="res://sources/ui/fitted_option_button.gd" id="20_fitted"]
 
 [node name="TeacherSettings" type="Control" unique_id=149147235]
 layout_mode = 3
@@ -126,7 +127,6 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(630, 118)
 layout_mode = 2
 theme_type_variation = &"FieldCompact"
-autowrap_mode = 3
 clip_text = true
 fit_to_longest_item = false
 item_count = 2
@@ -134,6 +134,7 @@ popup/item_0/text = "TEACHER"
 popup/item_0/id = 0
 popup/item_1/text = "PARENT"
 popup/item_1/id = 1
+script = ExtResource("20_fitted")
 
 [node name="DropdownGap" type="Control" parent="Page/ControlsRow" unique_id=1752614655]
 custom_minimum_size = Vector2(40, 0)
@@ -156,7 +157,6 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(630, 118)
 layout_mode = 2
 theme_type_variation = &"FieldCompact"
-autowrap_mode = 3
 clip_text = true
 fit_to_longest_item = false
 item_count = 2
@@ -164,6 +164,7 @@ popup/item_0/text = "METHOD_APP_ONLY"
 popup/item_0/id = 0
 popup/item_1/text = "METHOD_COMPLETE"
 popup/item_1/id = 1
+script = ExtResource("20_fitted")
 
 [node name="Spacer" type="Control" parent="Page/ControlsRow" unique_id=939284590]
 layout_mode = 2
