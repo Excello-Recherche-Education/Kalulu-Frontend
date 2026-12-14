@@ -185,7 +185,7 @@ layout_mode = 2
 theme_type_variation = &"TableHeaderCell"
 
 [node name="Label" type="Label" parent="Card/Margin/Body/ScrollContainer/LessonsGrid/StatusHeader" unique_id=1406693334]
-custom_minimum_size = Vector2(700, 0)
+custom_minimum_size = Vector2(960, 0)
 layout_mode = 2
 theme_type_variation = &"TableHeader"
 text = "STATUS"
