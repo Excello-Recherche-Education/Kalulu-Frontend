@@ -8,8 +8,6 @@ jobs:
   gut:
     runs-on: ubuntu-latest
     env:
-      GODOT_VERSION: 4.7-stable
-      GODOT_BIN: godot/Godot_v4.7-stable_linux.x86_64
       # Matches addons/godot-sqlite/plugin.cfg, so CI runs against the version
       # the project declares rather than whatever is newest.
       SQLITE_VERSION: v4.7
@@ -19,6 +17,20 @@ jobs:
         with:
           # fonts/ is the Kalulu-Fonts submodule: without it the game has no font.
           submodules: true
+
+      # The engine version is the project's own (config/features), so the tests
+      # run on the Godot the project was moved to. A version written here went
+      # stale at the 4.8 upgrade: CI kept testing on 4.7, where Label has no
+      # resize_font_to_fit, and failed on code that runs fine in the game.
+      - name: Read Godot version from project
+        run: |
+          version=$(sed -n 's/^config\/features=PackedStringArray("\([0-9.]*\)".*/\1/p' project.godot)
+          if [ -z "$version" ]; then
+            echo "::error::project.godot has no engine version in config/features"
+            exit 1
+          fi
+          echo "GODOT_VERSION=${version}-stable" >> "$GITHUB_ENV"
+          echo "GODOT_BIN=godot/Godot_v${version}-stable_linux.x86_64" >> "$GITHUB_ENV"
 
       - name: Download Godot
         run: |
