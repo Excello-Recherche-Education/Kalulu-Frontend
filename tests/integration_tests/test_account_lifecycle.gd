@@ -146,9 +146,9 @@ func test_full_account_creation_login_and_deletion() -> void:
 	assert_ne(check_taken_res.code as int, 200, "Email should be unavailable after registration")
 
 	# Handle expected warnings: server returns 400 for a taken email
-	assert_engine_error("Response code = 400",
+	assert_push_warning("Response code = 400",
 			"Expected: server returns 400 for taken email")
-	assert_engine_error("Email address already used",
+	assert_push_warning("Email address already used",
 			"Expected: email should be reported as already used")
 
 	# ------------------------------------------------------------------
@@ -256,7 +256,7 @@ func test_full_account_creation_login_and_deletion() -> void:
 	assert_eq(del_res.code as int, 200, "Account deletion should succeed (HTTP 200)")
 
 	# Handle expected warning: ServerManager logs a warning when delete is initiated
-	assert_engine_error("Delete account request initiated",
+	assert_push_warning("Delete account request initiated",
 			"Expected: delete account produces a warning log")
 
 	if del_res.code == 200:
@@ -286,13 +286,13 @@ func test_full_account_creation_login_and_deletion() -> void:
 			"Email should be available again after account deletion")
 
 	# Handle expected warnings that may fire outside the test method's scope
-	# (e.g. during autoload initialization or before_all). assert_engine_error
+	# (e.g. during autoload initialization or before_all). assert_push_warning
 	# cannot reach those, so we mark them manually via get_errors().
 	# "Database is null" warnings are also expected when the godot-sqlite addon
 	# is absent (e.g. in GitHub Actions), so we suppress them here too.
 	# Each failed login produces two ServerManager warnings (HTTP code line
 	# + pretty-printed body). We acknowledge all of them here because
-	# assert_engine_error() handles only the first occurrence of a pattern.
+	# assert_push_warning() handles only the first occurrence of a pattern.
 	for err: GutTrackedError in get_errors():
 		if err.handled:
 			continue
