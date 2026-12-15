@@ -1,22 +1,45 @@
-name: Export and release builds
+# Rebuilds a released version on GitHub's machines, from its game/<version>
+# tag, and keeps the five builds as this run's artifacts.
+#
+# It used to build whatever commit it was started from - by default the tip of
+# main, the version in development since the frontend dropped its version
+# branches on 2026-12-15 - and publish it as a GitHub release under a new tag
+# v<version>. That tagged and published unreleased code, under the name the
+# local release pipeline uses for the real release (titled v<version>, on the
+# game/<version> tag). It now creates no tag and no release.
+#
+# The builds are not the release's: Android is signed with a debug key made
+# on the spot and macOS is not signed. The public downloads come from
+# Kalulu-Main's scripts/github-release.sh, with the real signatures.
+name: Export release builds (check)
 
 on:
   workflow_dispatch:
     inputs:
-      release_name:
-        description: "Release name (e.g. 3.0.1)"
+      version:
+        description: "Released version to rebuild, from its game/<version> tag (e.g. 3.1.6)"
         required: true
         type: string
 
 jobs:
-  export-and-release:
+  export:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
-      - name: Checkout repository
+      - name: Check the version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::'$VERSION' is not a version like 3.1.6"
+            exit 1
+          fi
+
+      - name: Checkout the release tag
         uses: actions/checkout@v4
         with:
+          ref: refs/tags/game/${{ inputs.version }}
           # fonts/ is the Kalulu-Fonts submodule: without it the game has no font.
           submodules: true
 
@@ -156,7 +179,7 @@ jobs:
 
       - name: Package exports
         env:
-          VERSION: ${{ inputs.release_name }}
+          VERSION: ${{ inputs.version }}
         run: |
           cd build/Windows
           zip -r "../Kalulu-Windows-${VERSION}.zip" .
@@ -168,32 +191,15 @@ jobs:
           zip -r "../Kalulu-Android-${VERSION}.zip" Kalulu.apk
           zip -r "../Kalulu-Android-32bits-${VERSION}.zip" Kalulu-32bits.apk
 
-      - name: Create GitHub release
-        uses: softprops/action-gh-release@v2
+      - name: Keep the builds as artifacts
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: v${{ inputs.release_name }}
-          name: v${{ inputs.release_name }}
-          body: |
-            ## Instructions
-            Download the platform version you need and, if you wish, 1 language pack (you can also let the application download it and install it for you). All language packs can be found here: [Kalulu Languages](https://github.com/Excello-Recherche-Education/Kalulu-Languages/releases)
-            You need an internet access for the register / first login, but after that you can play offline if needed.
-            If you want to manually install the language pack, put it in this folder depending on your platform :
-
-            **🪟 Windows :**
-            C:\Users\\\<UserName\>\AppData\Roaming\Godot\app_userdata\Kalulu\language_resources\
-
-            **🍎 macOS :**
-            /Users/\<UserName\>/Library/Application Support/Godot/app_userdata/Kalulu/language_resources/
-
-            **🐧 Linux :**
-            /home/\<UserName\>/.local/share/godot/app_userdata/Kalulu/language_resources/
-            
-            It is not possible to manually install the language pack on Android
-          files: |
-            build/Kalulu-Android-${{ inputs.release_name }}.zip
-            build/Kalulu-Android-32bits-${{ inputs.release_name }}.zip
-            build/Kalulu-Linux-${{ inputs.release_name }}.zip
-            build/Kalulu-macOS-${{ inputs.release_name }}.zip
-            build/Kalulu-Windows-${{ inputs.release_name }}.zip
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          name: kalulu-${{ inputs.version }}-ci-builds
+          path: |
+            build/Kalulu-Android-${{ inputs.version }}.zip
+            build/Kalulu-Android-32bits-${{ inputs.version }}.zip
+            build/Kalulu-Linux-${{ inputs.version }}.zip
+            build/Kalulu-macOS-${{ inputs.version }}.zip
+            build/Kalulu-Windows-${{ inputs.version }}.zip
+          if-no-files-found: error
+          retention-days: 7
