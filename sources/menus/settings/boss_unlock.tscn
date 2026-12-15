@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3 uid="uid://bp3wq1yn6k8ru"]
+[gd_scene load_steps=3 format=3 uid="uid://bp3wq1yn6k8ru"]
 
 [ext_resource type="Script" uid="uid://c3wv74pgvysf5" path="res://sources/menus/settings/boss_unlock.gd" id="1_boss"]
+[ext_resource type="Script" uid="uid://dtklyhywsl8e7" path="res://sources/ui/fitted_option_button.gd" id="2_fitted"]
 
 [node name="BossUnlock" type="Node" unique_id=1204418800]
 script = ExtResource("1_boss")
@@ -34,9 +35,10 @@ autowrap_mode = 2
 
 [node name="StatusOptionButton" type="OptionButton" parent="." unique_id=1204418805]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(960, 116)
+custom_minimum_size = Vector2(700, 116)
 size_flags_horizontal = 4
 size_flags_vertical = 4
 theme_type_variation = &"DropdownSubtle"
 fit_to_longest_item = false
 clip_text = true
+script = ExtResource("2_fitted")
