@@ -2,6 +2,9 @@
 
 # 📖 Kalulu — Learn to Read, the Smart Way
 
+> [!WARNING]
+> **You are looking at the version of Kalulu under development.** All work happens on the `main` branch, so what you see here may not be released yet and may not work. To play Kalulu, install it from the stores (see the [FAQ](#faq)) or download a released version from the [Releases](https://github.com/Excello-Recherche-Education/Kalulu-Frontend/releases) page.
+
 ## 🌍 Available Languages
 
 - 🇪🇸 [Español](README.es.md)
@@ -18,6 +21,7 @@
   - [Clone the Repository](#clone-the-repository)
   - [Install the Godot Engine](#install-the-godot-engine)
 - [🧩 Addons](#addons)
+- [🏷️ Releases and Versions](#️-releases-and-versions)
 - [🤝 Contributing](#contributing)
 - [❓ FAQ](#faq)
 - [🔗 Related Repositories](#related-repositories)
@@ -106,6 +110,18 @@ Provides SQLite integration for Godot projects.
 
 ---
 
+## 🏷️ Releases and Versions
+
+- **`main` is the only working branch.** The game is developed, built and released from `main`; there are no version branches.
+- **Every released version is tagged `game/x.y.z`** (for example `game/3.1.6`) on the exact commit its builds were made from. The tag is created when the builds are published on the [Releases](https://github.com/Excello-Recherche-Education/Kalulu-Frontend/releases) page, first as a *pre-release* while the stores review them, then as the latest release once the version is live on every store.
+- **To get the source of a released version**, check out its tag:
+  ```bash
+  git checkout game/3.1.6
+  ```
+- The `prof_tool/*` tags belong to the Prof Tool, the language-pack editor, which has its own repository since October 2026.
+
+---
+
 ## 🤝 Contributing
 
 We welcome contributions from everyone! Whether it's fixing bugs, improving documentation, or suggesting new features, your help is greatly appreciated.
@@ -115,7 +131,7 @@ We welcome contributions from everyone! Whether it's fixing bugs, improving docu
 1. **Set up the Project**  
    See the [Installation section](#installation) to learn how to fork and clone the repository.
 
-2. **Create a New Branch**  
+2. **Create a New Branch** from `main`, where all development happens  
    ```bash
    git checkout -b feature/your-feature-name
    ```
@@ -131,7 +147,7 @@ We welcome contributions from everyone! Whether it's fixing bugs, improving docu
    ```
 
 5. **Open a Pull Request**  
-   Navigate to your forked repository on GitHub and click **Compare & pull request** to submit your changes for review.
+   Navigate to your forked repository on GitHub and click **Compare & pull request** to submit your changes for review, against `main`.
 
 Please make sure your code follows our coding conventions and includes relevant tests or documentation updates when appropriate.
 

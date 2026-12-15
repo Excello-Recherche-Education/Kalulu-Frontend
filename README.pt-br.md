@@ -1,5 +1,8 @@
 # 📖 Kalulu — Aprenda a Ler de Forma Inteligente
 
+> [!WARNING]
+> **Você está vendo a versão do Kalulu em desenvolvimento.** Todo o trabalho é feito na branch `main`, então o que você vê aqui pode ainda não ter sido publicado e pode não funcionar. Para jogar Kalulu, instale-o pelas lojas (veja as [Perguntas Frequentes](#faq)) ou baixe uma versão publicada na página [Releases](https://github.com/Excello-Recherche-Education/Kalulu-Frontend/releases).
+
 ## 🌍 Idiomas Disponíveis
 
 - 🇬🇧 [English](README.md)
@@ -16,6 +19,7 @@
   - [1. Clonar o repositório](#1-clonar-o-repositório)
   - [2. Instalar o Godot Engine](#2-instalar-o-godot-engine)
 - [🧩 Addons inclusos](#-addons-inclusos)
+- [🏷️ Versões publicadas](#️-versões-publicadas)
 - [🤝 Quer ajudar?](#-quer-ajudar-)
 - [❓ Perguntas Frequentes](#faq)
 - [🔗 Repositórios relacionados](#repositórios-relacionados)
@@ -77,6 +81,18 @@ cd Kalulu-Frontend
 - 🗃️ **godot-sqlite** – Integração com SQLite
 
 > ⚠️ Baixe `godot-sqlite` manualmente do AssetLib.
+
+---
+
+## 🏷️ Versões publicadas
+
+- **`main` é a única branch de trabalho.** O jogo é desenvolvido, compilado e publicado a partir de `main`; não há branches por versão.
+- **Cada versão publicada recebe uma tag `game/x.y.z`** (por exemplo `game/3.1.6`) no commit exato a partir do qual suas compilações foram feitas. A tag é criada quando as compilações são publicadas na página [Releases](https://github.com/Excello-Recherche-Education/Kalulu-Frontend/releases), primeiro como *pre-release* enquanto as lojas as analisam, e depois como a versão mais recente quando a versão está disponível em todas as lojas.
+- **Para obter o código de uma versão publicada**, mude para a tag dela:
+  ```bash
+  git checkout game/3.1.6
+  ```
+- As tags `prof_tool/*` pertencem ao Prof Tool, o editor de pacotes de idioma, que tem seu próprio repositório desde outubro de 2026.
 
 ---
 
