@@ -4,6 +4,8 @@
 [ext_resource type="Script" uid="uid://0vcwta1jnwr6" path="res://sources/menus/register/steps/recap_step.gd" id="2_0vlqx"]
 [ext_resource type="PackedScene" uid="uid://dhowigt8un22u" path="res://sources/ui/loading_popup.tscn" id="3_progress"]
 [ext_resource type="PackedScene" uid="uid://bhdh5xfyauss0" path="res://sources/ui/popup.tscn" id="4_result"]
+[ext_resource type="Script" uid="uid://butr2cginorsi" path="res://sources/ui/fitted_button.gd" id="5_fitted"]
+[ext_resource type="Script" uid="uid://c5ulbn2eicj0a" path="res://sources/ui/even_fitted_labels.gd" id="6_even"]
 
 [node name="RecapStep" unique_id=2112802657 instance=ExtResource("1_crpog")]
 script = ExtResource("2_0vlqx")
@@ -46,36 +48,63 @@ alignment = 0
 
 [node name="TopRow" type="HBoxContainer" parent="PanelContainer/QuestionContainer/VBoxContainer" parent_id_path=PackedInt32Array(166746788) index="0" unique_id=1825765088]
 layout_mode = 2
+theme_override_constants/separation = 48
 
 [node name="SummaryLines" type="VBoxContainer" parent="PanelContainer/QuestionContainer/VBoxContainer/TopRow" index="0" unique_id=606916318]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+script = ExtResource("6_even")
 
 [node name="Email" type="Label" parent="PanelContainer/QuestionContainer/VBoxContainer/TopRow/SummaryLines" index="0" unique_id=1885311456]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 82)
 layout_mode = 2
 theme_type_variation = &"CardHeading"
 autowrap_mode = 3
+resize_font_to_fit = true
+minimum_font_size = 36
+maximum_font_size = 64
 
 [node name="AccountType" type="Label" parent="PanelContainer/QuestionContainer/VBoxContainer/TopRow/SummaryLines" index="1" unique_id=448321219]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 82)
 layout_mode = 2
 theme_type_variation = &"CardHeading"
+autowrap_mode = 3
+resize_font_to_fit = true
+minimum_font_size = 36
+maximum_font_size = 64
 
 [node name="EducationMethod" type="Label" parent="PanelContainer/QuestionContainer/VBoxContainer/TopRow/SummaryLines" index="2" unique_id=1650248119]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 82)
 layout_mode = 2
 theme_type_variation = &"CardHeading"
+autowrap_mode = 3
+resize_font_to_fit = true
+minimum_font_size = 36
+maximum_font_size = 64
 
 [node name="DevicesCount" type="Label" parent="PanelContainer/QuestionContainer/VBoxContainer/TopRow/SummaryLines" index="3" unique_id=1474085084]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 82)
 layout_mode = 2
 theme_type_variation = &"CardHeading"
+autowrap_mode = 3
+resize_font_to_fit = true
+minimum_font_size = 36
+maximum_font_size = 64
 
 [node name="StudentsCount" type="Label" parent="PanelContainer/QuestionContainer/VBoxContainer/TopRow/SummaryLines" index="4" unique_id=310898875]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 82)
 layout_mode = 2
 theme_type_variation = &"CardHeading"
+autowrap_mode = 3
+resize_font_to_fit = true
+minimum_font_size = 36
+maximum_font_size = 64
 
 [node name="SaveAllCodesButton" type="Button" parent="PanelContainer/QuestionContainer/VBoxContainer/TopRow" index="1" unique_id=606916319]
 unique_name_in_owner = true
@@ -84,6 +113,7 @@ layout_mode = 2
 size_flags_vertical = 0
 theme_type_variation = &"PrimaryButton"
 text = "SAVE_ALL_CODES"
+script = ExtResource("5_fitted")
 
 [node name="RecapScroll" type="ScrollContainer" parent="PanelContainer/QuestionContainer/VBoxContainer" parent_id_path=PackedInt32Array(166746788) index="1" unique_id=1868348724]
 unique_name_in_owner = true

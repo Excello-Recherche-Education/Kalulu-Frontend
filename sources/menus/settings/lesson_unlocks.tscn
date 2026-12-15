@@ -187,10 +187,15 @@ theme_type_variation = &"TableHeaderCell"
 [node name="Label" type="Label" parent="Card/Margin/Body/ScrollContainer/LessonsGrid/StatusHeader" unique_id=1406693334]
 custom_minimum_size = Vector2(700, 0)
 layout_mode = 2
+size_flags_vertical = 3
 theme_type_variation = &"TableHeader"
 text = "STATUS"
 horizontal_alignment = 1
 vertical_alignment = 1
+autowrap_mode = 3
+resize_font_to_fit = true
+minimum_font_size = 28
+maximum_font_size = 58
 
 [node name="FooterRow" type="HBoxContainer" parent="Card/Margin/Body" unique_id=1222535824]
 layout_mode = 2

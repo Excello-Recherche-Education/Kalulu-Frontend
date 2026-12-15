@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://dht5umof6hqqy"]
 
 [ext_resource type="Script" uid="uid://crrnxt5bwa8wi" path="res://sources/menus/settings/lesson_unlock.gd" id="1_lesson"]
+[ext_resource type="Script" uid="uid://dtklyhywsl8e7" path="res://sources/ui/fitted_option_button.gd" id="2_fitted"]
 
 [node name="LessonUnlock" type="Node" unique_id=1204418771]
 script = ExtResource("1_lesson")
@@ -18,11 +19,17 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_left = 10.0
+offset_top = 8.0
+offset_right = -10.0
+offset_bottom = -8.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_font_sizes/font_size = 44
 horizontal_alignment = 1
 vertical_alignment = 1
+resize_font_to_fit = true
+minimum_font_size = 20
+maximum_font_size = 44
 
 [node name="GardenAnimal" type="TextureRect" parent="." unique_id=1204418774]
 unique_name_in_owner = true
@@ -45,11 +52,17 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_left = 10.0
+offset_top = 8.0
+offset_right = -10.0
+offset_bottom = -8.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_font_sizes/font_size = 44
 horizontal_alignment = 1
 vertical_alignment = 1
+resize_font_to_fit = true
+minimum_font_size = 20
+maximum_font_size = 44
 
 [node name="StatusOptionButton" type="OptionButton" parent="." unique_id=1204418777]
 unique_name_in_owner = true
@@ -59,3 +72,4 @@ size_flags_vertical = 4
 theme_type_variation = &"DropdownSubtle"
 clip_text = true
 fit_to_longest_item = false
+script = ExtResource("2_fitted")

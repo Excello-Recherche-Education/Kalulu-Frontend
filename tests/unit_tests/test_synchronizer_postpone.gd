@@ -9,15 +9,22 @@ extends GutTest
 
 var _saved_path: String
 var _saved_is_open: bool
+var _saved_teacher_settings: TeacherSettings
 
 
 func before_each() -> void:
 	_saved_path = Database.db.path
 	_saved_is_open = Database.is_open
 	Database.close()
+	# synchronize() returns earlier for a guest, before the guard this file is
+	# about, and a developer machine whose device is on a guest account would make
+	# the test fail for that reason alone. No teacher at all is not a guest.
+	_saved_teacher_settings = UserDataManager.teacher_settings
+	UserDataManager.teacher_settings = null
 
 
 func after_each() -> void:
+	UserDataManager.teacher_settings = _saved_teacher_settings
 	Database.db.path = _saved_path
 	if _saved_is_open:
 		Database.connect_to_db()

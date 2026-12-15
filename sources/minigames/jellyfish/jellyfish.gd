@@ -46,7 +46,7 @@ var stimulus: Dictionary:
 @onready var sprite_control: SpriteControl = $SpriteControl
 @onready var animated_sprite_body: AnimatedSprite2D = %AnimatedSprite2D_Body
 @onready var animated_sprite_arms: AnimatedSprite2D = %AnimatedSprite2D_Arms
-@onready var label: Label = %AutoSizeLabel.get_node("Label")
+@onready var label: Label = %Label
 @onready var highlight_fx: HighlightFX = %HighlightFX
 @onready var right_fx: RightFX = %RightFX
 @onready var right_stars: RightStarsFX = %Right_Stars

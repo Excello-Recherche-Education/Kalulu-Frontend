@@ -16,7 +16,6 @@ const LOOK_AND_LEARN_SOUNDS: String = "/look_and_learn/sounds/"
 const LOOK_AND_LEARN_VIDEOS: String = "/look_and_learn/video/"
 const LANGUAGE_SOUNDS: String = "/language_sounds/"
 const KALULU_FOLDER: String = "/kalulu/"
-const ADDITIONAL_WORD_LIST_PATH: String = "word_list.csv"
 const VIDEO_EXTENSION: String = ".ogv"
 const IMAGE_EXTENSION: String = ".png"
 const SOUND_EXTENSION: String = ".mp3"
@@ -35,8 +34,15 @@ var db_path: String = get_language_folder() + "/language.db":
 			db.foreign_keys = true
 			connect_to_db()
 var words_path: String = get_language_folder() + "/words/"
-var additional_word_list: Dictionary = {}
 var is_open: bool = false
+## The tables of the open pack that mark entries only the printed booklets use:
+## from schema version 2, Words, Syllables and Sentences each have a BookletOnly
+## column. The game leaves those entries out of every pool. A pack downloaded
+## before version 2 has no such column, and every entry in it is the game's.
+var booklet_only_tables: Array[String] = []
+# See _get_folder_listing.
+var _folder_listings: Dictionary[String, Dictionary] = {}
+var _folder_listings_frame: int = -1
 
 @onready var db: SQLite = SQLite.new()
 
@@ -57,6 +63,7 @@ func close() -> void:
 	Log.info("Database: Closing database connection at %s" % ProjectSettings.globalize_path(db.path))
 	db.close_db()
 	is_open = false
+	booklet_only_tables.clear()
 
 
 func connect_to_db() -> void:
@@ -71,45 +78,31 @@ func connect_to_db() -> void:
 		Log.info("Database: Database opened at %s" % ProjectSettings.globalize_path(db.path))
 		if db.get_error_message() != "" and db.get_error_message() != "not an error":
 			Log.warn("Database: Database just opened but already contains an error message: %s" % db.get_error_message())
+		detect_booklet_only()
 	else:
 		Log.warn("Database: Database file not found at %s" % db.path)
 
 
-func get_additional_word_list_path() -> String:
-	return BASE_PATH.path_join(ADDITIONAL_WORD_LIST_PATH)
+## Looks for the BookletOnly column in each table that can have one. Runs when a
+## pack is opened; the Prof Tool runs it again after upgrading a pack's schema.
+## The plain PRAGMA rather than the pragma_table_info() function, which an SQLite
+## build may leave out.
+func detect_booklet_only() -> void:
+	booklet_only_tables.clear()
+	for table: String in ["Words", "Syllables", "Sentences"]:
+		db.query("PRAGMA table_info('%s')" % table)
+		for column: Dictionary in db.query_result:
+			# SQLite names are not case sensitive, a hand-made pack's may differ.
+			if str(column.name).to_lower() == "bookletonly":
+				booklet_only_tables.append(table)
 
 
-func load_additional_word_list() -> String:
-	additional_word_list.clear()
-	var word_list_path: String = get_additional_word_list_path()
-	if FileAccess.file_exists(word_list_path):
-		var file: FileAccess = FileAccess.open(word_list_path, FileAccess.READ)
-		var error: Error = FileAccess.get_open_error()
-		if error != OK:
-			Log.error("Database: Load additional word list: Cannot open file %s. Error: %s" % [word_list_path, error_string(error)])
-			return ""
-		if file == null:
-			Log.error("Database: Load additional word list: Cannot open file %s. File is null" % word_list_path)
-			return ""
-		var title_line: PackedStringArray = file.get_csv_line()
-		if (not "ORTHO" in title_line) or (not "PHON" in title_line) or (not "GPMATCH" in title_line):
-			var msg: String = "word list should have columns ORTHO, PHON and GPMATCH"
-			Log.error("Database: " + msg)
-			return msg
-		var ortho_index: int = title_line.find("ORTHO")
-		while not file.eof_reached():
-			var line: PackedStringArray = file.get_csv_line()
-			if line.size() != title_line.size():
-				return "Formatting error on: %s" % line
-			var data: Dictionary = {}
-			for index: int in range(line.size()):
-				data[title_line[index]] = line[index]
-			additional_word_list[line[ortho_index]] = data
-		file.close()
-		Log.info("Database: Loaded additional word list from %s (%d entries)" % [word_list_path, additional_word_list.size()])
-	else:
-		Log.warn("Database: Additional word list file not found: %s" % word_list_path)
-	return ""
+## SQL condition keeping only the entries of [param table] the game may offer:
+## those not marked booklet-only. Always true for a table with no such mark.
+func _in_game(table: String) -> String:
+	if table in booklet_only_tables:
+		return "%s.BookletOnly = 0" % table
+	return "1"
 
 
 func get_exercise_for_lesson(lesson_nb: int) -> Array[int]:
@@ -194,14 +187,14 @@ ORDER BY WordPosition ASC, GPPosition ASC", [sentence_id])
 
 
 func get_words_containing_grapheme(grapheme: String) -> Array[Dictionary]:
-	db.query_with_bindings("SELECT Word FROM Words INNER JOIN GPsInWords INNER JOIN GPs on Words.ID = GPsInWords.WordID AND GPs.Grapheme=? AND GPs.ID = GPsInWords.GPID", [grapheme])
+	db.query_with_bindings("SELECT Word FROM Words INNER JOIN GPsInWords INNER JOIN GPs on Words.ID = GPsInWords.WordID AND GPs.Grapheme=? AND GPs.ID = GPsInWords.GPID WHERE " + _in_game("Words"), [grapheme])
 	return db.query_result
 
 
 func get_word_id_from_text(text: String) -> int:
 	var clean_text: String = text.replace(".", "").replace(",", "")
 	db.query_with_bindings(
-		"SELECT ID FROM Words WHERE Word = ? COLLATE NOCASE;",
+		"SELECT ID FROM Words WHERE Word = ? COLLATE NOCASE AND %s ORDER BY ID;" % _in_game("Words"),
 		[clean_text]
 	)
 	if db.query_result.size() > 0:
@@ -210,7 +203,7 @@ func get_word_id_from_text(text: String) -> int:
 	# If not found, trying again with even cleaner text
 	clean_text = clean_text.replace("'", "")
 	db.query_with_bindings(
-		"SELECT ID FROM Words WHERE Word = ? COLLATE NOCASE;",
+		"SELECT ID FROM Words WHERE Word = ? COLLATE NOCASE AND %s ORDER BY ID;" % _in_game("Words"),
 		[clean_text]
 	)
 	if db.query_result.size() > 0:
@@ -221,7 +214,7 @@ func get_word_id_from_text(text: String) -> int:
 
 
 func get_syllables_for_lesson(lesson_nb: int, only_new: bool = false) -> Array[Dictionary]:
-	var query: String = "SELECT Syllables.ID, Syllables.Syllable as Grapheme, VerifiedCount.LessonNb FROM Syllables
+	var query: String = "SELECT DISTINCT Syllables.ID, Syllables.Syllable as Grapheme, VerifiedCount.LessonNb FROM Syllables
 	 INNER JOIN 
 	(SELECT SyllableID, count() as Count FROM GPsInSyllables 
 		INNER JOIN GPsInLessons ON GPsInLessons.GPID = GPsInSyllables.GPID 
@@ -237,6 +230,8 @@ func get_syllables_for_lesson(lesson_nb: int, only_new: bool = false) -> Array[D
 		query += " INNER JOIN GPsInSyllables ON GPsInSyllables.SyllableID = Syllables.ID 
 			INNER JOIN GPsInLessons ON GPsInLessons.GPID = GPsInSyllables.GPID 
 			INNER JOIN Lessons ON Lessons.ID = GPsInLessons.LessonID AND Lessons.LessonNb = ?"
+	query += " WHERE " + _in_game("Syllables")
+	if only_new:
 		db.query_with_bindings(query, [lesson_nb, lesson_nb])
 	else:
 		db.query_with_bindings(query, [lesson_nb])
@@ -275,7 +270,7 @@ FROM Words
 			INNER JOIN Lessons ON Lessons.ID = GPsInLessons.LessonID AND Lessons.LessonNb = ?"
 		parameters.append(lesson_nb)
 	
-	query += " WHERE TotalCount.Count <= ? and TotalCount.Count >= ?"
+	query += " WHERE TotalCount.Count <= ? and TotalCount.Count >= ? and " + _in_game("Words")
 
 	if not include_exception:
 		query += " and Words.Exception = false"
@@ -301,7 +296,7 @@ FROM Words
 
 func get_words_with_silent_gp_for_lesson(lesson_nb: int, only_new: bool = false, min_length: int = 2, max_length: int = 6) -> Array[Dictionary]:
 	var parameters: Array = []
-	var query: String = "SELECT Words.ID, Words.Word, MaxLessonNb as LessonNb
+	var query: String = "SELECT DISTINCT Words.ID, Words.Word, MaxLessonNb as LessonNb
 FROM Words
 	 INNER JOIN 
 	(SELECT WordID, count() as Count FROM GPsInWords 
@@ -325,6 +320,7 @@ FROM Words
 	
 	query += " WHERE TotalCount.Count <= ? and TotalCount.Count >= ?
 	AND VerifiedCount.gpphoneme LIKE '%#%' 
+	AND " + _in_game("Words") + "
 	ORDER BY LessonNb, VerifiedCount.Count ASC"
 	parameters.append(max_length)
 	parameters.append(min_length)
@@ -336,7 +332,7 @@ FROM Words
 func get_sentences_by_lessons() -> Dictionary:
 	var sentences_by_lesson: Dictionary = {}
 	
-	db.query("SELECT * FROM Sentences")
+	db.query("SELECT * FROM Sentences WHERE " + _in_game("Sentences"))
 	var sentences: Array[Dictionary] = db.query_result
 	
 	for sentence: Dictionary in sentences:
@@ -383,6 +379,7 @@ INNER JOIN
 	GROUP BY SentenceID 
 	) VerifiedCount ON VerifiedCount.SentenceID = Sentences.ID AND VerifiedCount.Count = TotalCount.Count
 WHERE Sentences.Exception = 0
+	AND " + _in_game("Sentences") + "
 	AND WordsCount >=? 
 	AND WordsCount <=?
 	ORDER BY LessonNb"
@@ -414,6 +411,7 @@ INNER JOIN
 	GROUP BY SentenceID 
 	) VerifiedCount ON VerifiedCount.SentenceID = Sentences.ID AND VerifiedCount.Count = TotalCount.Count
 WHERE Sentences.Exception = 0
+	AND " + _in_game("Sentences") + "
 	AND WordsCount >=? 
 	AND WordsCount <=? 
 	AND VerifiedCount.SentencePhoneme LIKE '%#%'"
@@ -435,7 +433,8 @@ func get_pseudowords_for_lesson(p_lesson_nb: int) -> Array[Dictionary]:
 		INNER JOIN GPsInLessons ON GPsInLessons.GPID = GPsInWords.GPID 
 		INNER JOIN Lessons ON Lessons.ID = GPsInLessons.LessonID AND Lessons.LessonNb <= ? 
 		GROUP BY WordID 
-		) VerifiedCount ON VerifiedCount.WordID = Words.ID AND VerifiedCount.Count = TotalCount.Count"
+		) VerifiedCount ON VerifiedCount.WordID = Words.ID AND VerifiedCount.Count = TotalCount.Count
+	WHERE " + _in_game("Words")
 	db.query_with_bindings(query, [p_lesson_nb])
 	return db.query_result
 
@@ -496,22 +495,6 @@ func get_words_in_sentence(sentence_id: int) -> Array[Dictionary]:
 	INNER JOIN Words ON Words.ID = WordsInSentences.WordID
 	WHERE SentenceID = ?
 	ORDER BY WordsInSentences.Position", [sentence_id])
-	return db.query_result
-
-
-func get_words_in_sentence_for_integrity_check(sentence_id: int) -> Array[Dictionary]:
-	db.query_with_bindings(
-		"SELECT
-			Words.ID AS ID,
-			Words.Word AS Word,
-			WordsInSentences.Position AS WordPosition,
-			WordsInSentences.SentenceID AS SentenceID
-		FROM WordsInSentences
-		INNER JOIN Words ON Words.ID = WordsInSentences.WordID
-		WHERE WordsInSentences.SentenceID = ?
-		ORDER BY WordsInSentences.Position ASC",
-		[sentence_id]
-	)
 	return db.query_result
 
 
@@ -734,8 +717,8 @@ func resolve_syllable_sound_path(syllable: Dictionary) -> String:
 ## folded. macOS and Windows find "e-E.png" when the folder holds "e-e.png", which is
 ## another pair's asset: the game accepts that for a pack too old to tell the two
 ## apart, but an editor would show the wrong picture, and deleting it would destroy
-## the other pair's file. Only a name carrying an uppercase letter can alias that
-## way, so only those pay for the folder listing.
+## the other pair's file. That runs both ways -- "e-e.png" is found when only
+## "e-E.png" is there -- so every candidate is checked, lowercase names included.
 ## Returns the canonical file first, and nothing when neither name is on disk.
 func find_asset_files(folder: String, canonical_name: String, legacy_name: String, extension: String) -> PackedStringArray:
 	var files: PackedStringArray = []
@@ -743,7 +726,7 @@ func find_asset_files(folder: String, canonical_name: String, legacy_name: Strin
 		var path: String = resolve_external_file_path(folder + file_name + extension)
 		if path.is_empty() or files.has(path):
 			continue
-		if path.get_file() != path.get_file().to_lower() and not _is_named_exactly(path):
+		if not _is_named_exactly(path):
 			continue
 		files.append(path)
 	return files
@@ -765,15 +748,37 @@ func find_syllable_sound_files(syllable: Dictionary) -> PackedStringArray:
 			SOUND_EXTENSION)
 
 
+## Drops the folder listings find_asset_files keeps for the current frame. Only
+## needed by something that writes into a pack folder and reads it back through
+## find_asset_files within the same frame -- the tests do.
+func forget_folder_listings() -> void:
+	_folder_listings.clear()
+
+
 # Whether the folder holds this file under exactly this name, case included. Unicode
 # normalization is still folded, since resolve_external_file_path already chose the
 # form and the packs mix both.
 func _is_named_exactly(path: String) -> bool:
-	var file_name: String = UnicodeNormalizer.to_nfd_extended(path.get_file())
-	for entry: String in DirAccess.get_files_at(path.get_base_dir()):
-		if UnicodeNormalizer.to_nfd_extended(entry) == file_name:
-			return true
-	return false
+	return _get_folder_listing(path.get_base_dir()).has(
+			UnicodeNormalizer.to_nfd_extended(path.get_file()))
+
+
+# The names in a folder, normalized, as a set. Kept for one frame: the In-Game
+# Sounds screen checks every word, syllable and GP of a pack as it opens -- about
+# 3400 lines against a folder of as many files for fr_FR -- and listing the folder
+# for each would cost millions of normalizations. A frame is short enough that a
+# file uploaded or cleared from the screen is never answered from a stale listing.
+func _get_folder_listing(folder: String) -> Dictionary:
+	var frame: int = Engine.get_process_frames()
+	if frame != _folder_listings_frame:
+		_folder_listings.clear()
+		_folder_listings_frame = frame
+	if not _folder_listings.has(folder):
+		var names: Dictionary[String, bool] = {}
+		for entry: String in DirAccess.get_files_at(folder):
+			names[UnicodeNormalizer.to_nfd_extended(entry)] = true
+		_folder_listings[folder] = names
+	return _folder_listings[folder]
 
 
 func get_kalulu_speech_path(speech_category: String, speech_name: String) -> String:
@@ -787,7 +792,7 @@ func get_kalulu_speech_path(speech_category: String, speech_name: String) -> Str
 ## every other platform does not.
 ## Returns the path that actually exists, or an empty String when none of them does.
 func resolve_external_file_path(path: String) -> String:
-	var safe_path: String = Utils.get_safe_file_path(path)
+	var safe_path: String = SafeFilePath.from(path)
 	if FileAccess.file_exists(safe_path):
 		return safe_path
 
@@ -867,57 +872,3 @@ func _text_to_file_name(text: String) -> String:
 		return text
 	else:
 		return "cap." + text.to_lower()
-
-
-# Returns an array containing an int followed by an array of int
-func _import_word_from_csv(ortho: String, gpmatch: String, is_word: bool = true) -> Array[Variant]:
-	var gp_list: PackedStringArray = gpmatch.trim_prefix("(").trim_suffix(")").split(".")
-	var gp_ids: Array[int] = []
-	for gp: String in gp_list:
-		var split: PackedStringArray = gp.split("-")
-		var grapheme: String = split[0]
-		var phoneme: String = split[1]
-		db.query_with_bindings("SELECT * FROM GPs WHERE Grapheme = ? AND Phoneme = ?", [grapheme, phoneme])
-		var gp_id: int = -1
-		if db.query_result.is_empty():
-			db.insert_row("GPs", {
-				Grapheme = grapheme,
-				Phoneme = phoneme,
-			})
-			gp_id = db.last_insert_rowid
-		else:
-			gp_id = db.query_result[0].ID
-		gp_ids.append(gp_id)
-	if is_word:
-		db.query_with_bindings("SELECT * FROM Words WHERE Word = ?", [ortho])
-	else:
-		db.query_with_bindings("SELECT * FROM Syllables WHERE Syllable = ?", [ortho])
-	var word_id: int = -1
-	if db.query_result.is_empty():
-		if is_word:
-			db.insert_row("Words", {
-				Word = ortho,
-			})
-			word_id = db.last_insert_rowid
-			for index: int in range(gp_ids.size()):
-				var gp_id: int = gp_ids[index]
-				db.insert_row("GPsInWords", {
-					WordID = word_id,
-					GPID = gp_id,
-					Position = index
-				})
-		else:
-			db.insert_row("Syllables", {
-				Syllable = ortho,
-			})
-			word_id = db.last_insert_rowid
-			for index: int in range(gp_ids.size()):
-				var gp_id: int = gp_ids[index]
-				db.insert_row("GPsInSyllables", {
-					SyllableID = word_id,
-					GPID = gp_id,
-					Position = index
-				})
-	else:
-		word_id = db.query_result[0].ID
-	return [word_id, gp_ids]

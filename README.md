@@ -20,6 +20,7 @@
 - [🧩 Addons](#addons)
 - [🤝 Contributing](#contributing)
 - [❓ FAQ](#faq)
+- [🔗 Related Repositories](#related-repositories)
 
 ## 🧠 Why Kalulu?
 
@@ -56,16 +57,23 @@ We recommend forking the repository before cloning, so you can easily contribute
 3. Once forked, open your terminal and run the following commands:
 
 ```bash
-# Clone your fork of the repository
-git clone https://github.com/YOUR_USERNAME/Kalulu-Frontend.git
+# Clone your fork of the repository, with its submodule
+git clone --recurse-submodules https://github.com/YOUR_USERNAME/Kalulu-Frontend.git
 # Or
-git clone git@github.com:YOUR_USERNAME/Kalulu-Frontend.git
+git clone --recurse-submodules git@github.com:YOUR_USERNAME/Kalulu-Frontend.git
 
 # Navigate into the project directory
 cd Kalulu-Frontend
 ```
 
 🔁 *Remember to replace `YOUR_USERNAME` with your actual GitHub username.*
+
+🔤 *The game's fonts are in `fonts/`, a submodule: the
+[Kalulu-Fonts](https://github.com/Excello-Recherche-Education/Kalulu-Fonts) repository.
+If you cloned without `--recurse-submodules`, run `git submodule update --init` before
+opening the project, or every text in the game is missing its font. The fonts are under
+the SIL Open Font License, not this repository's license, and are changed in Kalulu-Fonts,
+never here.*
 
 ---
 
@@ -87,9 +95,6 @@ Kalulu includes several useful addons to enhance development and streamline work
 
 ### 🔄 EnvironmentSwitcher
 A utility to easily switch between development and production environments.
-
-### 📤 export_tool_manager
-Facilitates export to various platforms and simplifies the export process for additional tools like `prof_tools`.
 
 ### ✅ godot-form-validator
 A plugin for Godot 4 that adds validation logic to any control element in your project.
@@ -155,9 +160,10 @@ We are working on it, stay tuned!
 
 | Repository | Description |
 |---|---|
-| [Kalulu Backend](https://github.com/Excello-Recherche-Education/Kalulu-AWS-Lambda) | Serverless API — authentication, sync, dashboards, and data management |
-| [Kalulu Language Lambda](https://github.com/Excello-Recherche-Education/Kalulu-Language-Lambda) | Pipeline that processes language packs and updates the database |
-| [Kalulu Languages](https://github.com/Excello-Recherche-Education/Kalulu-Languages) | Linguistic data packs (French, Spanish, Portuguese etc...) |
+| [Kalulu-Backend](https://github.com/Excello-Recherche-Education/Kalulu-Backend) | Serverless API — authentication, sync, dashboards, and data management |
+| [Kalulu-Language-Lambda](https://github.com/Excello-Recherche-Education/Kalulu-Language-Lambda) | Pipeline that processes language packs and updates the database |
+| [Kalulu-Languages](https://github.com/Excello-Recherche-Education/Kalulu-Languages) | Linguistic data packs (French, Spanish, Portuguese etc...) |
+| [Kalulu-ProfTool](https://github.com/Excello-Recherche-Education/Kalulu-ProfTool) | Language pack editor — builds the packs the game plays: grapheme-phoneme pairs, words, sentences, lessons, recordings |
 
 ---
 

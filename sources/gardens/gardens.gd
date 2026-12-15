@@ -7,7 +7,6 @@ const KALULU: GDScript = preload("res://sources/minigames/base/kalulu_ingame.gd"
 const MINIGAME_WEDGE_SCENE: PackedScene = preload("res://sources/gardens/minigame_wedge.tscn")
 # Wheel geometry, in MinigameSelection-local coords (canvas 2560×1800).
 const WHEEL_CENTER: Vector2 = Vector2(1280, 900)
-# Matches the inner edge of big_button.png; past this the gray ring hides everything.
 const WHEEL_RADIUS: float = 815.0
 const WHEEL_ARC_SEGMENTS: int = 48
 const WHEEL_ICON_DISTANCE_RATIO: float = 0.55
@@ -20,6 +19,9 @@ const LESSON_BUTTON_OUTLINE_RADIUS: float = 192.0
 # button center, mirroring the movie icon just above it. The 384x384 button has
 # its center at y=192; the label (vertical-centered) then centers at y=(this+384)/2.
 const LESSON_BUTTON_LABEL_TOP_OFFSET: float = 104.0
+## Keeps the grapheme off the edge of the round button: its font shrinks to fit
+## what is left (Label.resize_font_to_fit), matching lesson_button.tscn.
+const LESSON_BUTTON_LABEL_SIDE_INSET: float = 30.0
 # Loaded on demand instead of preloaded: this script never unloads (it has
 # static variables), so preloaded constants would pin every garden's assets in
 # memory for the whole app lifetime — including while minigames run, which
@@ -721,8 +723,8 @@ func _center_lesson_button_label() -> void:
 	label.anchor_top = 0.0
 	label.anchor_right = 1.0
 	label.anchor_bottom = 1.0
-	label.offset_left = 0.0
-	label.offset_right = 0.0
+	label.offset_left = LESSON_BUTTON_LABEL_SIDE_INSET
+	label.offset_right = -LESSON_BUTTON_LABEL_SIDE_INSET
 	label.offset_top = LESSON_BUTTON_LABEL_TOP_OFFSET
 	label.offset_bottom = 0.0
 

@@ -24,7 +24,9 @@ func start_sync() -> void:
 		loading_popup.set_finished(false)
 		set_loading_bar_text("SYNCHRONIZATION_INITIALISATION")
 		await set_loading_bar_progression(0.0)
-		loading_popup.show()
+		# Checked again: the settings screen can leave during that wait.
+		if is_instance_valid(loading_popup):
+			loading_popup.show()
 
 
 func stop_sync(success: bool = false) -> void:
@@ -466,6 +468,12 @@ func synchronize() -> void:
 	Log.trace("UserDatabaseSynchronizer: Start synchronizing user data.")
 	if synchronizing:
 		Log.trace("UserDatabaseSynchronizer: User synchronization already started, cancel double-call.")
+		return
+	if UserDataManager.is_guest():
+		# Nothing to synchronize with: the server has never heard of a guest, and
+		# would answer every request with a 401.
+		Log.trace("UserDatabaseSynchronizer: Guest account, nothing to synchronize.")
+		postponed = false
 		return
 	if not Database.is_open:
 		# Progression is validated against the lesson count, which is only known

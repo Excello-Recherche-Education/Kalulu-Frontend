@@ -48,7 +48,7 @@ var original_text_box_color: Color
 
 @onready var animated_sprite: AnimatedSprite2D = $AnimatedSprite2D
 @onready var animated_sprite_2d_feathers: AnimatedSprite2D = $AnimatedSprite2D_Feathers
-@onready var label: Label = $TextBox_Sprite2D/PercentMarginContainer/AspectRatioContainer/AutoSizeLabel/Label
+@onready var label: Label = %Label
 @onready var right_fx: RightFX = $RightFX
 @onready var right_stars: RightStarsFX = $Right_Stars
 @onready var wrong_fx: WrongFX = $WrongFX

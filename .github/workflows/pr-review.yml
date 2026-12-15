@@ -1,0 +1,191 @@
+# Automatic review of every pull request when it is opened, leaves draft, or
+# receives new commits.
+#
+# Runs the official code-review plugin through anthropics/claude-code-action,
+# authenticated with the organization secret CLAUDE_CODE_OAUTH_TOKEN (a token
+# created with `claude setup-token` on Excello's Team plan, valid one year).
+# Its expiry date is the organization variable CLAUDE_CODE_OAUTH_TOKEN_EXPIRES;
+# Kalulu-Languages opens a reminder issue a month before it.
+# Comments are posted as github-actions[bot] with this run's GITHUB_TOKEN, so
+# no extra GitHub App is needed.
+#
+# Skipped on purpose:
+# - pull requests from forks: GitHub withholds secrets from them, so the run
+#   could only fail;
+# - Dependabot: its runs only see Dependabot secrets.
+# Every push of new commits is reviewed again, the pull request as it then
+# stands: the plugin's own rule of never reviewing a pull request it has already
+# commented on is lifted by an appended instruction, which also tells it not to
+# raise again what an earlier review already said. A push made while a review
+# runs cancels it and starts the next one. Once a review has left its verdict,
+# the earlier reviews' summaries are deleted, so the pull request shows only the
+# latest. A new review without a push: re-run this workflow from the pull
+# request's Checks tab.
+#
+# When the review fails, a comment on the pull request says why it most
+# likely did and how to renew the token.
+#
+# When the review stops without a verdict, the pull request says so too. The
+# code-review plugin posts its own "No issues found" comment, or its inline
+# comments, only when it went all the way through. When it stops earlier -- its
+# first check decides the pull request needs no review, or the session simply
+# ends before the review does, which the action still reports as a success --
+# it says nothing, and the pull request showed nothing at all. The last step
+# then posts the reviewer's final message, under a heading that says no review
+# was done, never as a pass; a later attempt that does review deletes it.
+name: Pull request review
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+
+concurrency:
+  group: pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      # Comments made after this instant are the review's own.
+      - id: start
+        run: echo "at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      - id: review
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          plugin_marketplaces: "https://github.com/anthropics/claude-plugins-official.git"
+          plugins: "code-review@claude-plugins-official"
+          prompt: "/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}"
+          # The review launches its agents in the background by default, and the
+          # action ends the session as soon as the main agent ends its turn -- so
+          # about four runs in ten stopped a dozen seconds in, saying "I'll wait
+          # for their results", and reviewed nothing. With background tasks off,
+          # the agents run in the foreground and the review waits for them.
+          settings: |
+            {"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}
+          claude_args: >-
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh pr list:*),Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh search:*)"
+            --append-system-prompt "This review runs again on every push of new commits. The eligibility rule about pull requests that have already been commented on does not apply here: earlier review comments, yours included, are never a reason to stop. Review the pull request as it now stands. Do not post again an issue that an earlier review comment already raised on the same code and that is still unresolved."
+
+      - name: Explain the failure on the pull request
+        if: failure() && steps.review.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          EXPIRES: ${{ vars.CLAUDE_CODE_OAUTH_TOKEN_EXPIRES }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          marker='<!-- pr-review-failure -->'
+          today=$(date -u +%F)
+          if [ "$HAS_TOKEN" != "true" ]; then
+            cause="The organization secret \`CLAUDE_CODE_OAUTH_TOKEN\` is **missing** for this repository."
+          elif [ -n "$EXPIRES" ] && [[ ! "$today" < "$EXPIRES" ]]; then
+            cause="The review token **expired on $EXPIRES**: tokens made by \`claude setup-token\` last one year."
+          else
+            cause="The most likely cause is the review token \`CLAUDE_CODE_OAUTH_TOKEN\`: expired early, revoked, or its account out of usage. It is recorded as valid until ${EXPIRES:-an unrecorded date}. The [run log]($RUN_URL) has the exact error."
+          fi
+          body="$marker
+          ## Automatic review failed
+
+          $cause
+
+          **To renew the token** (an owner of the Excello-Recherche-Education organization, signed in to Excello's Claude Team plan):
+
+          1. \`claude setup-token\` — signs in in the browser and prints a token valid one year.
+          2. \`gh secret set CLAUDE_CODE_OAUTH_TOKEN --org Excello-Recherche-Education --visibility selected --repos Kalulu-Frontend,Kalulu-Backend,Kalulu-Language-Lambda,Kalulu-Languages,Kalulu-Languages-Checker,Kalulu-Manuals,Kalulu-ProfTool,Kalulu-Booklets,Kalulu-Fonts\` — paste the token when asked.
+          3. \`gh variable set CLAUDE_CODE_OAUTH_TOKEN_EXPIRES --org Excello-Recherche-Education --visibility selected --repos Kalulu-Frontend,Kalulu-Backend,Kalulu-Language-Lambda,Kalulu-Languages,Kalulu-Languages-Checker,Kalulu-Manuals,Kalulu-ProfTool,Kalulu-Booklets,Kalulu-Fonts --body <today + 1 year, YYYY-MM-DD>\`
+          4. Re-run this workflow from the Checks tab.
+
+          [Run log]($RUN_URL)"
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\")))][0].id // empty")
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -f body="$body" > /dev/null
+          else
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "$body"
+          fi
+
+      - name: Report a review that flagged nothing
+        if: success() && steps.review.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          STARTED: ${{ steps.start.outputs.at }}
+          EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          marker='<!-- pr-review-result -->'
+          bot='github-actions[bot]'
+          # The reviewer's last words: the plugin's summary, or why it stopped.
+          final=""
+          if [ -n "$EXECUTION_FILE" ] && [ -f "$EXECUTION_FILE" ]; then
+            final=$(jq -r '[.[] | select(.type == "result")] | last | .result // empty' "$EXECUTION_FILE" 2>/dev/null || true)
+          fi
+          inline=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/comments" --paginate \
+            --jq "[.[] | select(.user.login == \"$bot\" and .created_at >= \"$STARTED\")] | length" | awk '{s+=$1} END {print s+0}')
+          summary=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq "[.[] | select(.user.login == \"$bot\" and .created_at >= \"$STARTED\" and (.body | startswith(\"## Code review\")))] | length" | awk '{s+=$1} END {print s+0}')
+          {
+            echo "## Pull request review"
+            echo ""
+            echo "- Inline comments posted: $inline"
+            echo "- Plugin summary comment posted: $summary"
+            echo ""
+            echo "${final:-_(no final message recorded)_}"
+          } >> "$GITHUB_STEP_SUMMARY"
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+            --jq "[.[] | select(.user.login == \"$bot\" and (.body | startswith(\"$marker\")))][0].id // empty" | head -n 1)
+          if [ "$inline" -gt 0 ] || [ "$summary" -gt 0 ]; then
+            echo "The review left its own verdict; nothing to add."
+            # An earlier attempt may have stopped short and said so, and earlier
+            # reviews left summaries about older commits: this one reviewed the
+            # pull request as it stands, so neither holds any more.
+            if [ -n "$existing" ]; then
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/comments/$existing"
+            fi
+            for old in $(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+                --jq ".[] | select(.user.login == \"$bot\" and .created_at < \"$STARTED\" and (.body | startswith(\"## Code review\"))) | .id"); do
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/comments/$old"
+            done
+            exit 0
+          fi
+          short_sha=${HEAD_SHA:0:7}
+          # With --comment, a review that went all the way through always posts:
+          # its "No issues found" summary or its inline comments. Neither means it
+          # stopped first -- cut short, or deciding the pull request needed no
+          # review. Its last words are never searched for a verdict: they quote
+          # an earlier "No issues found" when that is why it skipped.
+          headline="## Automatic review: stopped before reviewing"
+          detail="The automatic review on commit \`$short_sha\` ended without reviewing the code, so this is not a pass. Its last words:"
+          quoted=$(printf '%s\n' "${final:-No reason was recorded; see the run log.}" | sed 's/^/> /')
+          body="$marker
+          $headline
+
+          $detail
+
+          $quoted
+
+          A new review: re-run the *Pull request review* workflow from the Checks tab. [Run log]($RUN_URL)"
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$existing" -f body="$body" > /dev/null
+          else
+            gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "$body"
+          fi
