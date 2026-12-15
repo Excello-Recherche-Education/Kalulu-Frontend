@@ -35,6 +35,10 @@ jobs:
             echo "::error::'$VERSION' is not a version like 3.1.6"
             exit 1
           fi
+          if ! git ls-remote --exit-code --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/tags/game/$VERSION" > /dev/null; then
+            echo "::error::there is no tag game/$VERSION: only a released version can be rebuilt"
+            exit 1
+          fi
 
       - name: Checkout the release tag
         uses: actions/checkout@v4
@@ -79,6 +83,11 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The action's default list starts with the legacy "tools" package,
+          # which the SDK repository no longer has ("Failed to find package
+          # 'tools'"). Gradle fetches the platform and build tools it needs.
+          packages: platform-tools
 
       - name: Setup Godot
         uses: chickensoft-games/setup-godot@v2
