@@ -16,3 +16,10 @@ updates:
     target-branch: "3.1.7"
     allow:
       - dependency-name: "fonts"
+    # GitHub holds a new commit back 3 days by default before proposing it.
+    # Submodule pins should follow their branch at the next daily run, so the
+    # submodule is excluded from the cooldown (1 day is the floor if not).
+    cooldown:
+      default-days: 1
+      exclude:
+        - "fonts"
