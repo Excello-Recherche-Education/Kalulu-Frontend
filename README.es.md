@@ -1,4 +1,4 @@
-![Godot Version](https://img.shields.io/badge/Godot-4.6+-blue)
+![Godot Version](https://img.shields.io/badge/Godot-4.8-blue)
 
 # 📖 Kalulu — Aprende a leer de forma inteligente
 
