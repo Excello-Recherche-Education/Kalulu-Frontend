@@ -1,0 +1,18 @@
+# Dependabot opens a pull request whenever a git submodule below falls behind
+# the branch its .gitmodules entry tracks (`branch = main`). A submodule is a
+# pinned commit, never a branch: this keeps the pin following its branch
+# without anyone having to notice, and the pull request is still the gate.
+# The dependency name of a git submodule is its path.
+version: 2
+updates:
+  - package-ecosystem: "gitsubmodule"
+    directory: "/"
+    schedule:
+      interval: "daily"
+    # The game develops on its version branch, and Dependabot reads this file
+    # from the default branch only: it lives on main and targets the version
+    # branch. Move target-branch to the next version branch with .gitmodules
+    # in Kalulu-Main, or Dependabot keeps opening pull requests on the old one.
+    target-branch: "3.1.7"
+    allow:
+      - dependency-name: "fonts"
