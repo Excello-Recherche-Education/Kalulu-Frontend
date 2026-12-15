@@ -9,11 +9,6 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
-    # The game develops on its version branch, and Dependabot reads this file
-    # from the default branch only: it lives on main and targets the version
-    # branch. Move target-branch to the next version branch with .gitmodules
-    # in Kalulu-Main, or Dependabot keeps opening pull requests on the old one.
-    target-branch: "3.1.7"
     allow:
       - dependency-name: "fonts"
     # GitHub holds a new commit back 3 days by default before proposing it.
