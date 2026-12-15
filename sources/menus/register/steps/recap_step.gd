@@ -41,6 +41,7 @@ var codes_already_given: bool = false
 @onready var education_method: Label = %EducationMethod
 @onready var devices_count: Label = %DevicesCount
 @onready var students_count: Label = %StudentsCount
+@onready var summary_lines: EvenFittedLabels = %SummaryLines
 @onready var save_all_codes_button: Button = %SaveAllCodesButton
 @onready var export_codes_file_dialog: FileDialog = %ExportCodesFileDialog
 @onready var export_codes_progress_popup: LoadingPopup = %ExportCodesProgressPopup
@@ -100,6 +101,7 @@ func on_enter() -> void:
 		students_count.text = tr("SUMMARY_NUMBER_OF_STUDENTS").format({"number":
 			teacher_settings.get_number_of_students()})
 		students_count.show()
+	summary_lines.even_out()
 
 	for child: Node in recap_container.get_children(false):
 		child.queue_free()
