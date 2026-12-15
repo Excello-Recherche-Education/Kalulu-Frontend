@@ -18,14 +18,14 @@
 # When the review fails, a comment on the pull request says why it most
 # likely did and how to renew the token.
 #
-# When the review succeeds without flagging anything, the pull request says
-# so too. The code-review plugin posts its own "No issues found" comment only
-# when it went all the way through. When it stops earlier -- its first check
-# decides the pull request needs no review, or the session simply ends before
-# the review does, which the action still reports as a success -- it says
-# nothing, and the pull request showed nothing at all. The last step then posts
-# the reviewer's final message, under a heading that says no review was done,
-# never as a pass; a later attempt that does review replaces that comment.
+# When the review stops without a verdict, the pull request says so too. The
+# code-review plugin posts its own "No issues found" comment, or its inline
+# comments, only when it went all the way through. When it stops earlier -- its
+# first check decides the pull request needs no review, or the session simply
+# ends before the review does, which the action still reports as a success --
+# it says nothing, and the pull request showed nothing at all. The last step
+# then posts the reviewer's final message, under a heading that says no review
+# was done, never as a pass; a later attempt that does review deletes it.
 name: Pull request review
 
 on:
@@ -155,13 +155,13 @@ jobs:
             exit 0
           fi
           short_sha=${HEAD_SHA:0:7}
-          if printf '%s' "$final" | grep -qi 'no issues found'; then
-            headline="## ✅ Automatic review: no issues found"
-            detail="The automatic review checked commit \`$short_sha\` for bugs, and against the repository's agent instructions where it has some, and found nothing to flag."
-          else
-            headline="## Automatic review: stopped before reviewing"
-            detail="The automatic review on commit \`$short_sha\` ended before it reviewed the code, so this is not a pass. Its last words:"
-          fi
+          # With --comment, a review that went all the way through always posts:
+          # its "No issues found" summary or its inline comments. Neither means it
+          # stopped first -- cut short, or deciding the pull request needed no
+          # review. Its last words are never searched for a verdict: they quote
+          # an earlier "No issues found" when that is why it skipped.
+          headline="## Automatic review: stopped before reviewing"
+          detail="The automatic review on commit \`$short_sha\` ended without reviewing the code, so this is not a pass. Its last words:"
           quoted=$(printf '%s\n' "${final:-No reason was recorded; see the run log.}" | sed 's/^/> /')
           body="$marker
           $headline
