@@ -131,6 +131,13 @@ func _make_info(editor, script, test_script_flag):
 # This can fire multiple times for the same script when a script is opened.
 func _on_editor_script_changed(script):
 	_last_line = -1
+	# Godot 4.8 also emits editor_script_changed with null (last script closed,
+	# help page or text file opened): there is no script, so no test to track.
+	if(script == null):
+		_current_script = null
+		_current_editor = null
+		_current_script_is_test_script = false
+		return
 	_current_script = script
 	_current_editor_base = _current_script_editor.get_current_editor()
 	if(_current_editor_base.get_base_editor() is CodeEdit):
