@@ -6,7 +6,7 @@ Thank you for your interest in Kalulu! This short guide explains **how to contri
 
 ## 1) Requirements
 
-- **Godot 4.x** (recommended in 2026/06: 4.6.3)
+- **Godot 4.8** (required since 2026/12: the project declares 4.8 and uses features older versions lack)
 - Cloned repository or fork.
 - **SQLite addon**: install `godot-sqlite` from the AssetLib **after** opening the project in Godot.  
   > The folder `addons/godot-sqlite/bin` is not versioned; do not commit it.
@@ -16,7 +16,7 @@ Thank you for your interest in Kalulu! This short guide explains **how to contri
 ## 2) Getting started
 
 1. **Fork** and **clone** your fork.
-2. Open the project in **Godot 4** (`project.godot`).
+2. Open the project in **Godot 4.8** (`project.godot`).
 3. Make sure the project runs without errors (F5).
 
 ---
