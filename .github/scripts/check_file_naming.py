@@ -12,8 +12,10 @@ TARGET_EXTS = {
     ".wav", ".ogg", ".mp3",  # sounds
 }
 
-# Directories to ignore entirely (e.g., external or tooling folders)
-EXCLUDED_DIRS = {"addons", "script_templates", ".git", ".github", ".godot", "android"}
+# Directories to ignore entirely (e.g., external or tooling folders). fonts/ is the
+# Kalulu-Fonts submodule, checked in its own repository: CI does not check it out here,
+# but a local clone made with --recurse-submodules has it.
+EXCLUDED_DIRS = {"addons", "script_templates", ".git", ".github", ".godot", "android", "fonts"}
 
 invalid_files = []
 invalid_dirs = []
