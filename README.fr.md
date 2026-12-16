@@ -3,7 +3,7 @@
 # 📖 Kalulu — Apprends à lire intelligemment
 
 > [!WARNING]
-> **Vous consultez la version de Kalulu en cours de développement.** Tout le travail se fait sur la branche `main` : ce que vous voyez ici n'est peut-être pas encore publié et peut ne pas fonctionner. Pour jouer à Kalulu, installez-le depuis les stores (voir la [FAQ](#faq)) ou téléchargez une version publiée depuis la page [Releases](https://github.com/Excello-Recherche-Education/Kalulu-Frontend/releases).
+> **Vous consultez la version de Kalulu en cours de développement.** Tout le travail se fait sur la branche `main` : ce que vous voyez ici n'est peut-être pas encore publié et peut ne pas fonctionner. Pour jouer à Kalulu, installez-le depuis les stores (voir la [FAQ](#-faq)) ou téléchargez une version publiée depuis la page [Releases](https://github.com/Excello-Recherche-Education/Kalulu-Frontend/releases).
 
 ## 🌍 Langues disponibles
 
@@ -15,16 +15,16 @@
 
 ## 📚 Contenu
 
-- [🧠 Pourquoi Kalulu ?](#pourquoi-kalulu-)
-- [✨ Fonctionnalités](#fonctionnalités)
-- [🚀 Commencer](#commencer)
-  - [1. Cloner le dépôt](#1-cloner-le-dépôt)
-  - [2. Installer Godot Engine](#2-installer-godot-engine)
+- [🧠 Pourquoi Kalulu ?](#-pourquoi-kalulu-)
+- [✨ Fonctionnalités](#-fonctionnalités)
+- [🚀 Commencer](#-commencer)
+  - [1. Cloner le dépôt](#1--cloner-le-dépôt)
+  - [2. Installer Godot Engine](#2--installer-godot-engine)
 - [🧩 Addons intégrés](#-addons-intégrés)
 - [🏷️ Versions publiées](#️-versions-publiées)
 - [🤝 Envie d'aider ?](#-envie-daider-)
-- [❓ FAQ](#faq)
-- [🔗 Dépôts associés](#dépôts-associés)
+- [❓ FAQ](#-faq)
+- [🔗 Dépôts associés](#-dépôts-associés)
 
 ---
 
@@ -57,32 +57,50 @@ Chaque leçon suit une séquence structurée basée sur des données linguistiqu
 ### 1. 📥 Cloner le dépôt
 
 ```bash
-# Clonez votre fork du dépôt
-git clone https://github.com/VOTRE_UTILISATEUR/Kalulu-Frontend.git
+# Clonez votre fork du dépôt, avec son sous-module
+git clone --recurse-submodules https://github.com/VOTRE_UTILISATEUR/Kalulu-Frontend.git
 # Ou
-git clone git@github.com:YOUR_USERNAME/Kalulu-Frontend.git
+git clone --recurse-submodules git@github.com:VOTRE_UTILISATEUR/Kalulu-Frontend.git
 
 cd Kalulu-Frontend
 ```
 
 🔁 _Remplacez `VOTRE_UTILISATEUR` par votre nom d'utilisateur GitHub._
 
+🔤 _Les polices du jeu sont dans `fonts/`, un sous-module : le dépôt
+[Kalulu-Fonts](https://github.com/Excello-Recherche-Education/Kalulu-Fonts).
+Si vous avez cloné sans `--recurse-submodules`, lancez `git submodule update --init` avant
+d'ouvrir le projet, sinon aucun texte du jeu n'a sa police. Les polices sont sous licence
+SIL Open Font License, pas sous la licence de ce dépôt, et se modifient dans Kalulu-Fonts,
+jamais ici._
+
 ---
 
 ### 2. 🎮 Installer Godot Engine
 
-- Téléchargez depuis [godotengine.org](https://godotengine.org/)
+Kalulu demande **Godot 4.8** : le projet utilise des fonctions de la 4.8 et ne s'ouvre pas
+correctement dans une version plus ancienne.
+
+- Téléchargez Godot 4.8 depuis [godotengine.org](https://godotengine.org/) (les versions
+  précédentes sont dans les [archives](https://godotengine.org/download/archive/))
 - Choisissez votre système d’exploitation et lancez l’éditeur
+- Installez les bibliothèques de `godot-sqlite` (voir [Addons intégrés](#-addons-intégrés))
+  avant de lancer le jeu
 
 ---
 
 ## 🧩 Addons intégrés
 
-- 🔄 **EnvironmentSwitcher** – Basculer facilement entre les environnements dev/prod
 - ✅ **godot-form-validator** – Plugin Godot 4 pour valider les éléments d’interface
-- 🗃️ **godot-sqlite** – Intégration SQLite
+- 🗃️ **godot-sqlite** – Intégration SQLite, avec laquelle Kalulu lit ses packs de langue
+- 🧪 **GUT** – Le framework [Godot Unit Test](https://github.com/bitwes/Gut), qui lance les tests
+  de `tests/` ; il ne sert qu'au développement et n'est pas inclus dans le jeu exporté
 
-> ⚠️ Téléchargez `godot-sqlite` manuellement depuis l’AssetLib.
+> ⚠️ Le dépôt contient l'addon `godot-sqlite` (version 4.7) mais pas ses bibliothèques : le
+> dossier `addons/godot-sqlite/bin` n'est pas versionné, à cause de sa taille. Après le clonage,
+> installez `godot-sqlite` 4.7 depuis l’AssetLib, ou copiez `addons/godot-sqlite/bin/` depuis sa
+> [version publiée](https://github.com/2shady4u/godot-sqlite/releases). Sans elles, le jeu ne peut
+> ouvrir aucun pack de langue.
 
 ---
 
@@ -103,9 +121,9 @@ cd Kalulu-Frontend
 Toute aide est la bienvenue !
 
 1. **Configurer le projet**  
-   Consultez la [section Commencer](#commencer) pour apprendre à forker et cloner le dépôt.
+   Consultez la [section Commencer](#-commencer) pour apprendre à forker et cloner le dépôt.
 
-2. **Créer une nouvelle branche**
+2. **Créer une nouvelle branche** depuis `main`, où se fait tout le développement
 ```bash
 git checkout -b feature/nom-de-votre-fonctionnalite
 ```
@@ -121,9 +139,11 @@ git push origin feature/nom-de-votre-fonctionnalite
 ```
 
 5. **Ouvrir une Pull Request**  
-   Allez sur votre dépôt forké sur GitHub et cliquez sur **Compare & pull request** pour soumettre vos changements.
+   Allez sur votre dépôt forké sur GitHub et cliquez sur **Compare & pull request** pour soumettre vos changements, vers `main`.
 
 Veuillez vous assurer que votre code respecte nos conventions de codage et inclut les tests ou mises à jour de documentation pertinents lorsque cela est nécessaire.
+[CONTRIBUTING.md](CONTRIBUTING.md) (en anglais) détaille les conventions, les contrôles que chaque
+pull request doit passer, et comment les lancer sur votre machine avant de pousser.
 
 ---
 
@@ -146,11 +166,15 @@ Nous y travaillons, restez à l’écoute !
 
 ---
 
-## Dépôts associés
+## 🔗 Dépôts associés
 
 | Dépôt | Description |
 |---|---|
-| [Kalulu-Backend](https://github.com/Excello-Recherche-Education/Kalulu-Backend) | API serverless — authentification, synchronisation, tableaux de bord et gestion des données |
-| [Kalulu-Language-Lambda](https://github.com/Excello-Recherche-Education/Kalulu-Language-Lambda) | Pipeline qui traite les packs de langue et met à jour la base de données |
 | [Kalulu-Languages](https://github.com/Excello-Recherche-Education/Kalulu-Languages) | Packs de données linguistiques (français, espagnol, portugais, etc.) |
 | [Kalulu-ProfTool](https://github.com/Excello-Recherche-Education/Kalulu-ProfTool) | Éditeur de packs de langue — crée les packs utilisés par le jeu : correspondances graphème-phonème, mots, phrases, leçons, enregistrements |
+| [Kalulu-Languages-Checker](https://github.com/Excello-Recherche-Education/Kalulu-Languages-Checker) | Outil web qui permet à des bénévoles d'écouter les enregistrements d'un pack de langue et de signaler les problèmes |
+| [Kalulu-Booklets](https://github.com/Excello-Recherche-Education/Kalulu-Booklets) | Générateur des livrets de lecture imprimables, qui suivent les leçons du jeu |
+| [Kalulu-Manuals](https://github.com/Excello-Recherche-Education/Kalulu-Manuals) | Générateur des guides d'utilisation, un par langue |
+| [Kalulu-Fonts](https://github.com/Excello-Recherche-Education/Kalulu-Fonts) | Toutes les polices de Kalulu, montées dans ce dépôt sous `fonts/` |
+| Kalulu-Backend *(pas encore public)* | API serverless — authentification, synchronisation, tableaux de bord et gestion des données |
+| Kalulu-Language-Lambda *(pas encore public)* | Pipeline qui traite les packs de langue et met à jour la base de données |

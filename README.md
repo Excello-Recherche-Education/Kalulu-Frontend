@@ -3,7 +3,7 @@
 # 📖 Kalulu — Learn to Read, the Smart Way
 
 > [!WARNING]
-> **You are looking at the version of Kalulu under development.** All work happens on the `main` branch, so what you see here may not be released yet and may not work. To play Kalulu, install it from the stores (see the [FAQ](#faq)) or download a released version from the [Releases](https://github.com/Excello-Recherche-Education/Kalulu-Frontend/releases) page.
+> **You are looking at the version of Kalulu under development.** All work happens on the `main` branch, so what you see here may not be released yet and may not work. To play Kalulu, install it from the stores (see the [FAQ](#-faq)) or download a released version from the [Releases](https://github.com/Excello-Recherche-Education/Kalulu-Frontend/releases) page.
 
 ## 🌍 Available Languages
 
@@ -15,16 +15,16 @@
 
 ## 📑 Table of Contents
 
-- [🧠 Why Kalulu?](#why-kalulu)
-- [✨ Features](#features)
-- [🚀 Installation](#installation)
-  - [Clone the Repository](#clone-the-repository)
-  - [Install the Godot Engine](#install-the-godot-engine)
-- [🧩 Addons](#addons)
+- [🧠 Why Kalulu?](#-why-kalulu)
+- [✨ Features](#-features)
+- [🛠️ Installation](#️-installation)
+  - [Clone the Repository](#-clone-the-repository)
+  - [Install the Godot Engine](#-install-the-godot-engine)
+- [🧩 Addons](#-addons)
 - [🏷️ Releases and Versions](#️-releases-and-versions)
-- [🤝 Contributing](#contributing)
-- [❓ FAQ](#faq)
-- [🔗 Related Repositories](#related-repositories)
+- [🤝 Contributing](#-contributing)
+- [❓ FAQ](#-faq)
+- [🔗 Related Repositories](#-related-repositories)
 
 ## 🧠 Why Kalulu?
 
@@ -83,11 +83,15 @@ never here.*
 
 ### 🎮 Install the Godot Engine
 
-To run Kalulu, you need the Godot Engine installed on your machine.
+To run Kalulu, you need **Godot 4.8** installed on your machine. The project uses features of
+4.8 and does not open correctly in an older version.
 
 1. Visit the official Godot Engine website: [https://godotengine.org/](https://godotengine.org/)
-2. Click on **Download** and choose the version compatible with your operating system.
+2. Click on **Download** and choose Godot 4.8 for your operating system (older versions are in
+   the [download archive](https://godotengine.org/download/archive/)).
 3. Extract the downloaded file and run the Godot executable to launch the editor.
+4. Install the `godot-sqlite` libraries (see [godot-sqlite](#️-godot-sqlite) below) before
+   running the game.
 
 That's it! You're now ready to explore the Kalulu project in Godot.
 
@@ -95,18 +99,23 @@ That's it! You're now ready to explore the Kalulu project in Godot.
 
 ## 🧩 Addons
 
-Kalulu includes several useful addons to enhance development and streamline workflow:
-
-### 🔄 EnvironmentSwitcher
-A utility to easily switch between development and production environments.
+Kalulu includes three addons, in `addons/`:
 
 ### ✅ godot-form-validator
 A plugin for Godot 4 that adds validation logic to any control element in your project.
 
 ### 🗃️ godot-sqlite
-Provides SQLite integration for Godot projects. 
+Provides SQLite integration for Godot projects. Kalulu reads its language packs with it.
 
-> **Important:** This addon must be downloaded manually from the Godot AssetLib. The folder `addons/godot-sqlite/bin` is excluded from version control due to its large size. Make sure to download and install it after cloning the repository.
+> **Important:** the repository holds the addon (version 4.7) but not its libraries: the folder
+> `addons/godot-sqlite/bin` is excluded from version control due to its large size. After cloning,
+> install `godot-sqlite` 4.7 from the Godot AssetLib, or copy `addons/godot-sqlite/bin/` from its
+> [release](https://github.com/2shady4u/godot-sqlite/releases). Without them, the game cannot open
+> a language pack.
+
+### 🧪 GUT
+The [Godot Unit Test](https://github.com/bitwes/Gut) framework, which runs the tests in `tests/`.
+It is used during development only and is not part of the exported game.
 
 ---
 
@@ -129,7 +138,7 @@ We welcome contributions from everyone! Whether it's fixing bugs, improving docu
 ### How to Contribute
 
 1. **Set up the Project**  
-   See the [Installation section](#installation) to learn how to fork and clone the repository.
+   See the [Installation section](#️-installation) to learn how to fork and clone the repository.
 
 2. **Create a New Branch** from `main`, where all development happens  
    ```bash
@@ -150,6 +159,8 @@ We welcome contributions from everyone! Whether it's fixing bugs, improving docu
    Navigate to your forked repository on GitHub and click **Compare & pull request** to submit your changes for review, against `main`.
 
 Please make sure your code follows our coding conventions and includes relevant tests or documentation updates when appropriate.
+[CONTRIBUTING.md](CONTRIBUTING.md) lists the conventions, the checks every pull request must pass,
+and how to run them on your machine before you push.
 
 ---
 
@@ -172,14 +183,18 @@ We are working on it, stay tuned!
 
 ---
 
-## Related Repositories
+## 🔗 Related Repositories
 
 | Repository | Description |
 |---|---|
-| [Kalulu-Backend](https://github.com/Excello-Recherche-Education/Kalulu-Backend) | Serverless API — authentication, sync, dashboards, and data management |
-| [Kalulu-Language-Lambda](https://github.com/Excello-Recherche-Education/Kalulu-Language-Lambda) | Pipeline that processes language packs and updates the database |
 | [Kalulu-Languages](https://github.com/Excello-Recherche-Education/Kalulu-Languages) | Linguistic data packs (French, Spanish, Portuguese etc...) |
 | [Kalulu-ProfTool](https://github.com/Excello-Recherche-Education/Kalulu-ProfTool) | Language pack editor — builds the packs the game plays: grapheme-phoneme pairs, words, sentences, lessons, recordings |
+| [Kalulu-Languages-Checker](https://github.com/Excello-Recherche-Education/Kalulu-Languages-Checker) | Web tool for volunteers to listen to a language pack's recordings and report problems |
+| [Kalulu-Booklets](https://github.com/Excello-Recherche-Education/Kalulu-Booklets) | Generator for the printable reading booklets that follow the game's lessons |
+| [Kalulu-Manuals](https://github.com/Excello-Recherche-Education/Kalulu-Manuals) | Generator for the user guides, one per language |
+| [Kalulu-Fonts](https://github.com/Excello-Recherche-Education/Kalulu-Fonts) | Every font Kalulu uses, mounted in this repository as `fonts/` |
+| Kalulu-Backend *(not public yet)* | Serverless API — authentication, sync, dashboards, and data management |
+| Kalulu-Language-Lambda *(not public yet)* | Pipeline that processes language packs and updates the database |
 
 ---
 
