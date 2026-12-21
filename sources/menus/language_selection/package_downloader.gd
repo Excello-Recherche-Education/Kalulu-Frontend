@@ -643,6 +643,7 @@ func _release_extraction_thread() -> void:
 
 
 func _go_to_next_scene() -> void:
+	UserDataManager.open_pack(language)
 	if not Database.is_open:
 		Database.connect_to_db()
 	

@@ -189,7 +189,7 @@ func _on_device_changed(value: int)-> void:
 
 func _on_student_changed(value: int)-> void:
 	student = value
-	progression = UserDataManager.get_student_progression_for_code(device, student)
+	progression = UserDataManager.get_student_progression_for_code(device, student, _student_locale())
 	if progression:
 		_unlocks_on_open = progression.unlocks.duplicate(true)
 		_highest_boss_on_open = progression.highest_boss_defeated
@@ -206,6 +206,13 @@ func _on_student_changed(value: int)-> void:
 			break
 
 
+## The language of the student on screen, whose saves this panel shows.
+func _student_locale() -> String:
+	if not UserDataManager.teacher_settings:
+		return ""
+	return UserDataManager.teacher_settings.get_student_locale(student)
+
+
 func _on_back_button_pressed() -> void:
 	if not progression:
 		hide()
@@ -218,7 +225,7 @@ func _on_back_button_pressed() -> void:
 		hide()
 		return
 	progression.last_modified = Time.get_datetime_string_from_system(true)
-	UserDataManager.save_student_progression_for_code(device, student, progression)
+	UserDataManager.save_student_progression_for_code(device, student, _student_locale(), progression)
 	Log.info("LessonUnlocks: Saved progression for student %d on device %d" % [student, device])
 	_unlocks_on_open = progression.unlocks.duplicate(true)
 	_highest_boss_on_open = progression.highest_boss_defeated

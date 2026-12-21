@@ -375,7 +375,7 @@ func _write(path: String, text: String) -> void:
 func _played_guest() -> Dictionary:
 	UserDataManager.create_guest(_guest_settings(1))
 	var code: int = UserDataManager.teacher_settings.get_all_students_data()[0].code
-	var progression_path: String = UserDataManager.get_student_progression_path(1, code)
+	var progression_path: String = UserDataManager.get_student_progression_path(1, code, UserDataManager.teacher_settings.get_student_locale(code))
 	DirAccess.make_dir_recursive_absolute(progression_path.get_base_dir())
 	_write(progression_path, "progress")
 	var registered: TeacherSettings = UserDataManager.teacher_settings.detached_copy()
@@ -609,7 +609,7 @@ func test_registering_moves_everything_and_clears_the_guest() -> void:
 	UserDataManager.create_guest(_guest_settings(1))
 	var code: int = UserDataManager.teacher_settings.get_all_students_data()[0].code
 	# Something a child played, so there is progress to carry over.
-	var progression_path: String = UserDataManager.get_student_progression_path(1, code)
+	var progression_path: String = UserDataManager.get_student_progression_path(1, code, UserDataManager.teacher_settings.get_student_locale(code))
 	DirAccess.make_dir_recursive_absolute(progression_path.get_base_dir())
 	_write(progression_path, "progress")
 
@@ -623,7 +623,7 @@ func test_registering_moves_everything_and_clears_the_guest() -> void:
 	assert_false(DirAccess.dir_exists_absolute("user://".path_join(UserDataManagerClass.GUEST_FOLDER)))
 	assert_eq(UserDataManager.get_device_settings().teacher, REGISTERED_EMAIL)
 	assert_true(EntryFlow.has_server_session())
-	assert_true(FileAccess.file_exists(UserDataManager.get_student_progression_path(1, code)),
+	assert_true(FileAccess.file_exists(UserDataManager.get_student_progression_path(1, code, UserDataManager.teacher_settings.get_student_locale(code))),
 			"the progress is under the account now")
 	assert_true(FileAccess.file_exists(UserDataManager.get_teacher_settings_path()))
 	var saved: TeacherSettings = load(UserDataManager.get_teacher_settings_path()) as TeacherSettings
