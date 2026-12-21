@@ -670,6 +670,10 @@ func _show_error(error: DownloadError) -> void:
 
 
 func _go_to_offline_scene() -> void:
+	# Whoever asked for a pack and a way back gave up on it with this; the next visit
+	# here must not carry either.
+	return_scene = ""
+	required_language = ""
 	var next_scene: String = EntryFlow.scene_when_offline()
 	if next_scene.is_empty():
 		# Nowhere to go: without a usable pack the child's access-code screen sends

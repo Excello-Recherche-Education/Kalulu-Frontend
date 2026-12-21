@@ -332,6 +332,10 @@ layout_mode = 1
 [node name="ChangeLanguagePopup" parent="." unique_id=144215824 instance=ExtResource("11_chglg")]
 unique_name_in_owner = true
 
+[node name="StudentLanguagePopup" parent="." unique_id=1290003403 instance=ExtResource("11_chglg")]
+unique_name_in_owner = true
+content_text = "STUDENT_LANGUAGE_POPUP"
+
 [node name="ChangeLanguageErrorPopup" parent="." unique_id=144215825 instance=ExtResource("7_jetb7")]
 unique_name_in_owner = true
 content_text = "CHANGE_LANGUAGE_ERROR"
@@ -408,3 +412,5 @@ filters = PackedStringArray("*.pdf")
 [connection signal="accepted" from="DeleteStudentPopup" to="." method="_on_delete_student_popup_accepted"]
 [connection signal="cancel" from="LoadingPopup" to="." method="_on_loading_popup_cancel"]
 [connection signal="ok" from="LoadingPopup" to="." method="_on_loading_popup_ok"]
+[connection signal="language_change_requested" from="LessonUnlocks" to="." method="_on_lesson_unlocks_language_change_requested"]
+[connection signal="accepted" from="StudentLanguagePopup" to="." method="_on_student_language_popup_accepted"]

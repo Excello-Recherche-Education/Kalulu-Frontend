@@ -792,30 +792,6 @@ func remove_guest_student(code: int) -> bool:
 	return true
 
 
-## Erases every student's saves in the guest account, keeping the students and their
-## codes -- what /reset_language does to a registered account on the server.
-##
-## A change of language goes through here, exactly as it does for an account, and the
-## warning before it says so. Keeping the old language's progress instead would make
-## the guest something no account can be: the server holds one progression per
-## student, with no language to it, so registering could carry only one language and
-## the rest would be stranded on the device.
-func reset_guest_progress() -> void:
-	if not is_guest():
-		Log.error("UserDataManager: ResetGuestProgress: only a guest is reset locally")
-		return
-	if student:
-		student = ""
-	var folder: String = get_teacher_folder()
-	# The saves live in one folder per device; teacher_settings.tres beside them is
-	# the students and their codes, which stay.
-	for device: String in DirAccess.get_directories_at(folder):
-		Utils.delete_directory_recursive(folder.path_join(device))
-	teacher_settings.last_modified = Time.get_datetime_string_from_system(true)
-	save_teacher_settings()
-	Log.warn("UserDataManager: Guest progress erased for every student")
-
-
 ## The device to sign in on, when the account has exactly one; 0 otherwise, which
 ## sends the device through device selection first.
 static func _only_device_of(settings: TeacherSettings) -> int:
@@ -914,6 +890,36 @@ func apply_account_language() -> void:
 	TranslationServer.set_locale(language)
 	if not student:
 		open_pack(language)
+
+
+## Gives `student_code` the language `locale`, and saves it. Every language the
+## student has played in keeps its saves, so going back to one finds them where they
+## left it. False when the student or the language is unknown.
+func set_student_language(student_code: int, locale: String) -> bool:
+	if not teacher_settings or not teacher_settings.set_student_locale(student_code, locale):
+		return false
+	save_teacher_settings()
+	Log.info("UserDataManager: Student %d now plays in %s" % [student_code, locale])
+	return true
+
+
+## Changes the account's own language, and moves the students who played in the old
+## one to it. Nothing local is erased: every language keeps its saves, on this device.
+##
+## TODO(next-version sync): this moves the students because the server still keeps a
+## single language per account, and /reset_language -- which the settings call first
+## for a registered account -- empties the progress it holds. Once the server keeps
+## data per student and per language, the account's language only sets the default
+## for new students, and moving the others becomes an offer.
+func change_account_language(new_language: String, server_validated: bool = false) -> void:
+	var old_language: String = get_language()
+	if teacher_settings:
+		var moved: int = teacher_settings.move_students_with_language(old_language, new_language)
+		Log.info("UserDataManager: %d students move from %s to %s with the account" % [moved, old_language, new_language])
+		# Applied even when the server had already confirmed a language: this one replaces it.
+		teacher_settings.server_language_validated = false
+	set_language(new_language, server_validated)
+	save_all()
 
 
 ## Opens the pack of `locale`, unless it is already the open one.

@@ -318,3 +318,18 @@ func set_student_locale(student_code: int, locale: String) -> bool:
 	Log.trace("TeacherSettings: Student %d now plays in %s" % [student_code, locale])
 	student_data.locale = locale
 	return true
+
+
+## Puts every student who plays in `old_language` on `new_language`, and returns how
+## many there were. Students the educator gave another language keep it.
+##
+## Run before the account's own language changes: a student with no locale of their
+## own plays in the account's, so afterwards they could no longer be told apart.
+## Nothing of theirs is erased; their saves in `old_language` stay in its folder.
+func move_students_with_language(old_language: String, new_language: String) -> int:
+	var moved: int = 0
+	for student_data: StudentData in get_all_students_data():
+		if locale_of(student_data) == old_language:
+			student_data.locale = new_language
+			moved += 1
+	return moved

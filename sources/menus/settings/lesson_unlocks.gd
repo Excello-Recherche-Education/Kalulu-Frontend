@@ -2,6 +2,8 @@ class_name LessonUnlocks
 extends Control
 
 signal student_deleted(code: int)
+## The educator asked to change the language of the student on screen.
+signal language_change_requested(code: int)
 
 const DEVICE_BUTTON_SCENE: PackedScene = preload("res://sources/menus/main/device_button.tscn")
 const LESSON_UNLOCK_SCENE: PackedScene = preload("res://sources/menus/settings/lesson_unlock.tscn")
@@ -42,6 +44,9 @@ var teacher_settings: SettingsTeacherSettings = null
 # newer than the server's and gets it pushed on the next synchronization.
 var _unlocks_on_open: Dictionary = {}
 var _highest_boss_on_open: int = 0
+## The pack the lesson rows were built from. Two packs can have as many lessons and
+## still not the same ones, so the count alone cannot tell the rows are still good.
+var _rows_locale: String = ""
 
 @onready var lessons_grid: GridContainer = %LessonsGrid
 @onready var lesson_rows_store: Node = %LessonRowsStore
@@ -51,6 +56,9 @@ var _highest_boss_on_open: int = 0
 @onready var container: GridContainer = %GridContainer
 @onready var close_button: TextureButton = %CloseButton
 @onready var delete_button: TextureButton = %DeleteButton
+@onready var language_button: Button = %LanguageButton
+@onready var scroll_container: ScrollContainer = %ScrollContainer
+@onready var pack_missing_label: Label = %PackMissingLabel
 
 
 func _ready() -> void:
@@ -60,6 +68,8 @@ func _ready() -> void:
 	delete_button.self_modulate = Design.NAVY
 	name_line_edit.connect("text_submitted", _on_name_changed)
 	device_selection_container.hide()
+	pack_missing_label.hide()
+	visibility_changed.connect(_on_visibility_changed)
 
 
 ## Builds the lesson rows ahead of any student being chosen.
@@ -73,8 +83,12 @@ func prepare_lesson_rows() -> void:
 		Log.trace("LessonUnlocks: Database closed, lesson rows will be built on first use")
 		return
 	var lessons: Array = _query_lessons()
-	if lesson_rows_store.get_child_count() != lessons.size():
+	if _rows_need_rebuilding(lessons):
 		_build_lesson_rows(lessons)
+
+
+func _rows_need_rebuilding(lessons: Array) -> bool:
+	return lesson_rows_store.get_child_count() != lessons.size() or _rows_locale != Database.language
 
 
 func _query_lessons() -> Array:
@@ -92,13 +106,14 @@ func _create_lessons() -> void:
 		return
 
 	var lessons: Array = _query_lessons()
-	if lesson_rows_store.get_child_count() != lessons.size():
+	if _rows_need_rebuilding(lessons):
 		_build_lesson_rows(lessons)
 	_apply_progression()
 
 
 func _build_lesson_rows(lessons: Array) -> void:
 	_clear_lessons_grid()
+	_rows_locale = Database.language
 	# Worked out once for the table rather than per row: which garden a lesson falls
 	# in depends on how many lessons the pack has, which is the same for all of them.
 	var distribution: Array[int] = Gardens.compute_lessons_distribution(lessons.size())
@@ -189,7 +204,23 @@ func _on_device_changed(value: int)-> void:
 
 func _on_student_changed(value: int)-> void:
 	student = value
-	progression = UserDataManager.get_student_progression_for_code(device, student, _student_locale())
+	var locale: String = _student_locale()
+	if locale.is_empty():
+		# No account to ask: the open pack is all there is.
+		locale = Database.language
+	_show_language(locale)
+	# The student's progression means something only inside their own pack, so the
+	# rows are built from it. A pack this device does not have yet leaves nothing to
+	# show but the notice; it comes with the next download.
+	var pack_missing: bool = not UserDataManagerClass.is_pack_installed(locale)
+	pack_missing_label.visible = pack_missing
+	scroll_container.visible = not pack_missing
+	if pack_missing:
+		Log.info("LessonUnlocks: The %s pack of student %d is not on this device" % [locale, student])
+		progression = null
+	else:
+		UserDataManager.open_pack(locale)
+		progression = UserDataManager.get_student_progression_for_code(device, student, locale)
 	if progression:
 		_unlocks_on_open = progression.unlocks.duplicate(true)
 		_highest_boss_on_open = progression.highest_boss_defeated
@@ -204,6 +235,24 @@ func _on_student_changed(value: int)-> void:
 		if student_data.code == value:
 			name_line_edit.text = student_data.name
 			break
+
+
+## Writes the student's language on its button.
+func _show_language(locale: String) -> void:
+	var language_name: String = Utils.SUPPORTED_LOCALES.get(locale, locale)
+	language_button.text = tr("STUDENT_LANGUAGE_BUTTON").format({"language": language_name})
+
+
+## The panel is the one place a student's own pack is opened outside the game, so
+## closing it, whichever way, opens the account's again.
+func _on_visibility_changed() -> void:
+	if not visible:
+		UserDataManager.open_pack(UserDataManager.get_language())
+
+
+func _on_language_button_pressed() -> void:
+	Log.trace("LessonUnlocks: Language change requested for student %d" % student)
+	language_change_requested.emit(int(student))
 
 
 ## The language of the student on screen, whose saves this panel shows.
