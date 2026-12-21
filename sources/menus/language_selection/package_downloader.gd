@@ -260,7 +260,8 @@ func _start() -> void:
 		# the proxy and the pack alone keeps failing directly, which on a fresh
 		# install with nothing on disk is a dead end.
 		(ServerManager as ServerManagerClass).apply_proxy_to(http_request)
-		Log.trace("PackageDownloader: Downloading pack from %s" % res.body.url)
+		# Without the query: a presigned URL's query is its signature and session token.
+		Log.trace("PackageDownloader: Downloading pack from %s" % (res.body.url as String).get_slice("?", 0))
 		var request_error: Error = http_request.request(res.body.url as String)
 		if request_error != OK:
 			Log.error("PackageDownloader: Cannot start language pack download: %s" % error_string(request_error))
@@ -642,6 +643,7 @@ func _release_extraction_thread() -> void:
 
 
 func _go_to_next_scene() -> void:
+	UserDataManager.open_pack(language)
 	if not Database.is_open:
 		Database.connect_to_db()
 	

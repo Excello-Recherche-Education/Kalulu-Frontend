@@ -17,6 +17,19 @@ var postponed: bool = false
 var loading_popup: LoadingPopup
 
 
+## The language whose saves are synchronized: the account's.
+##
+## The server keeps one progression per student, with no language to it, and it has
+## always been the account language's. Students now play in a language of their own,
+## each with its own saves, but until the server stores data per language only the
+## account language's saves go up and come down; a student's saves in any other
+## language stay on the device, untouched by the synchronization.
+## TODO(next-version sync): send and receive every language a student has saves in,
+## once the server takes the locale with each student's data.
+static func sync_locale() -> String:
+	return UserDataManager.get_language()
+
+
 func start_sync() -> void:
 	synchronizing = true
 	Log.info("UserDatabaseSynchronizer: Starting synchronization")
@@ -160,7 +173,7 @@ func _determine_students_update(response_body: Dictionary, need_update_user: Upd
 						Log.trace("UserDatabaseSynchronizer: Student %d data timestamp is the same in local and on server. No synchronization necessary" % code_to_check)
 					
 					# Synchronize student progression
-					var student_progression: StudentProgression = UserDataManager.get_student_progression_for_code(device, code_to_check)
+					var student_progression: StudentProgression = UserDataManager.get_student_progression_for_code(device, code_to_check, sync_locale())
 					if not student_progression:
 						Log.error("UserDatabaseSynchronizer: Cannot get student progression. Canceling synchronization.")
 						set_loading_bar_text("SYNCHRONIZATION_ERROR")
@@ -172,7 +185,7 @@ func _determine_students_update(response_body: Dictionary, need_update_user: Upd
 						Log.trace("UserDatabaseSynchronizer: Student %d progression data timestamp is the same in local and on server. No synchronization necessary" % code_to_check)
 					
 					# Synchronize student remediation
-					var student_remediation: UserRemediation = UserDataManager.get_student_remediation_data(code_to_check)
+					var student_remediation: UserRemediation = UserDataManager.get_student_remediation_data(code_to_check, sync_locale())
 					if student_remediation != null:
 						var local_student_gp_remediation_unix_time: int = Time.get_unix_time_from_datetime_string(student_remediation.gp_last_modified)
 						student_updates["remediation_gp"] = _compute_update_needed(local_student_gp_remediation_unix_time, server_student_remediation_gp_unix_time)
@@ -200,7 +213,7 @@ func _determine_students_update(response_body: Dictionary, need_update_user: Upd
 							student_updates["remediation_words"] = UpdateNeeded.FROM_SERVER
 
 					# Synchronize student confusion matrix
-					var student_confusion_matrix: UserConfusionMatrix = UserDataManager.get_student_confusion_matrix_data(code_to_check)
+					var student_confusion_matrix: UserConfusionMatrix = UserDataManager.get_student_confusion_matrix_data(code_to_check, sync_locale())
 					if student_confusion_matrix != null:
 						var local_student_gp_confusion_matrix_unix_time: int = Time.get_unix_time_from_datetime_string(student_confusion_matrix.gp_last_modified)
 						student_updates["confusion_matrix_gp"] = _compute_update_needed(local_student_gp_confusion_matrix_unix_time, server_student_confusion_matrix_gp_unix_time)
@@ -283,7 +296,7 @@ func _build_message_to_server(need_update_user: UpdateNeeded, need_update_studen
 			elif student_update == UpdateNeeded.FROM_SERVER:
 				student_block["need_update"] = true
 		
-		var student_progression: StudentProgression = UserDataManager.get_student_progression_for_code(0, student_code)
+		var student_progression: StudentProgression = UserDataManager.get_student_progression_for_code(0, student_code, sync_locale())
 		if student_progression == null:
 			Log.trace("Cannot find progression data for student %s" % str(student_code))
 		elif student_entry.has("progression"):
@@ -303,7 +316,7 @@ func _build_message_to_server(need_update_user: UpdateNeeded, need_update_studen
 			if progression_block.size() > 0:
 				student_block["progression"] = progression_block
 		
-		var student_remediation: UserRemediation = UserDataManager.get_student_remediation_data(student_code)
+		var student_remediation: UserRemediation = UserDataManager.get_student_remediation_data(student_code, sync_locale())
 		if student_entry.has("remediation_gp"):
 			var gp_remediation_block: Dictionary = {}
 			if student_entry.remediation_gp == UpdateNeeded.FROM_LOCAL:
@@ -349,7 +362,7 @@ func _build_message_to_server(need_update_user: UpdateNeeded, need_update_studen
 			if words_remediation_block.size() > 0:
 				student_block["remediation_words"] = words_remediation_block
 
-		var student_confusion_matrix: UserConfusionMatrix = UserDataManager.get_student_confusion_matrix_data(student_code)
+		var student_confusion_matrix: UserConfusionMatrix = UserDataManager.get_student_confusion_matrix_data(student_code, sync_locale())
 		if student_entry.has("confusion_matrix_gp"):
 			var gp_confusion_matrix_block: Dictionary = {}
 			if student_entry.confusion_matrix_gp == UpdateNeeded.FROM_LOCAL:
@@ -436,19 +449,19 @@ func _apply_server_response(response_body: Dictionary) -> void:
 				var highest_boss_defeated: int = -1
 				if (response_student_data.progression as Dictionary).has("highest_boss_defeated"):
 					highest_boss_defeated = int(response_student_data.progression.highest_boss_defeated as float)
-				UserDataManager.set_student_progression_data(int(response_student_code), response_student_data.progression.version as String, new_unlock_data, response_student_data.progression.updated_at as String, highest_boss_defeated)
+				UserDataManager.set_student_progression_data(int(response_student_code), sync_locale(), response_student_data.progression.version as String, new_unlock_data, response_student_data.progression.updated_at as String, highest_boss_defeated)
 			if response_student_data.has("remediation_gp") and (response_student_data.remediation_gp as Dictionary).has("score_remediation") and (response_student_data.remediation_gp as Dictionary).has("updated_at"):
 				var new_gp_scores: Dictionary[int, int] = {}
 				if _parse_score_remediation(response_student_data.remediation_gp.score_remediation, "GP", new_gp_scores):
-					UserDataManager.set_student_remediation_gp_data(int(response_student_code), new_gp_scores, response_student_data.remediation_gp.updated_at as String)
+					UserDataManager.set_student_remediation_gp_data(int(response_student_code), sync_locale(), new_gp_scores, response_student_data.remediation_gp.updated_at as String)
 			if response_student_data.has("remediation_syllables") and (response_student_data.remediation_syllables as Dictionary).has("score_remediation") and (response_student_data.remediation_syllables as Dictionary).has("updated_at"):
 				var new_syllables_scores: Dictionary[int, int] = {}
 				if _parse_score_remediation(response_student_data.remediation_syllables.score_remediation, "syllables", new_syllables_scores):
-					UserDataManager.set_student_remediation_syllables_data(int(response_student_code), new_syllables_scores, response_student_data.remediation_syllables.updated_at as String)
+					UserDataManager.set_student_remediation_syllables_data(int(response_student_code), sync_locale(), new_syllables_scores, response_student_data.remediation_syllables.updated_at as String)
 			if response_student_data.has("remediation_words") and (response_student_data.remediation_words as Dictionary).has("score_remediation") and (response_student_data.remediation_words as Dictionary).has("updated_at"):
 				var new_words_scores: Dictionary[int, int] = {}
 				if _parse_score_remediation(response_student_data.remediation_words.score_remediation, "words", new_words_scores):
-					UserDataManager.set_student_remediation_words_data(int(response_student_code), new_words_scores, response_student_data.remediation_words.updated_at as String)
+					UserDataManager.set_student_remediation_words_data(int(response_student_code), sync_locale(), new_words_scores, response_student_data.remediation_words.updated_at as String)
 			if response_student_data.has("confusion_matrix_gp") and (response_student_data.confusion_matrix_gp as Dictionary).has("confusion_matrix") and (response_student_data.confusion_matrix_gp as Dictionary).has("updated_at"):
 				var received_matrix: Variant = response_student_data.confusion_matrix_gp.confusion_matrix
 				if not (received_matrix is Array):
@@ -461,7 +474,7 @@ func _apply_server_response(response_body: Dictionary) -> void:
 							continue
 						var pair: Array = entry
 						new_confusion_matrix_gp[int(pair[0] as float)] = PackedInt32Array(pair[1] as Array)
-					UserDataManager.set_student_confusion_matrix_gp_data(int(response_student_code), new_confusion_matrix_gp, response_student_data.confusion_matrix_gp.updated_at as String)
+					UserDataManager.set_student_confusion_matrix_gp_data(int(response_student_code), sync_locale(), new_confusion_matrix_gp, response_student_data.confusion_matrix_gp.updated_at as String)
 
 
 func synchronize() -> void:
