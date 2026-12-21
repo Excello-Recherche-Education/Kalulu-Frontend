@@ -624,6 +624,11 @@ func _show_error(error: DownloadError) -> void:
 		_skip_language()
 		return
 	Log.warn("PackageDownloader: Displaying error %d (%s)" % [error, ERROR_MESSAGES[error]])
+	# Whether there is somewhere to go is read off the open pack, which an earlier
+	# extraction in this pass may have closed. A worker that reported this has
+	# nothing left to do but return, so it is joined first.
+	_release_extraction_thread()
+	_reopen_primary_pack()
 	if EntryFlow.scene_when_offline().is_empty():
 		# Nothing to fall back on: no connection and no usable pack, so there is no
 		# screen to send the device to -- the child's access-code screen comes
@@ -713,6 +718,15 @@ func _release_extraction_thread() -> void:
 	thread = null
 
 
+## Opens the account's pack again if it is installed and closed. Not while an
+## extraction may be swapping a folder: only between packs and on a failure.
+func _reopen_primary_pack() -> void:
+	if primary_language.is_empty() or (thread and thread.is_alive()):
+		return
+	if UserDataManagerClass.is_pack_installed(primary_language):
+		UserDataManager.open_pack(primary_language)
+
+
 ## Moves on from a pack that could not be updated, without recording the server's
 ## version for it: that version is known as soon as the server hands over the URL,
 ## before anything is downloaded, and recorded it would make the pack look up to
@@ -728,6 +742,10 @@ func _go_to_next_scene() -> void:
 		UserDataManager.set_language_version(language, server_language_version)
 	if not languages_left.is_empty():
 		_release_extraction_thread()
+		# An extraction closes the database, and the account's pack has to be open
+		# again before the next one is checked: a failure on that next one decides
+		# where the device can go by whether a pack is usable.
+		_reopen_primary_pack()
 		_select_language(languages_left.pop_front())
 		_reset_progress()
 		Log.trace("PackageDownloader: Checking the %s pack" % language)
