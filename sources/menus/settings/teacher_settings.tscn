@@ -331,6 +331,7 @@ layout_mode = 1
 
 [node name="ChangeLanguagePopup" parent="." unique_id=144215824 instance=ExtResource("11_chglg")]
 unique_name_in_owner = true
+offer_move_students = true
 
 [node name="StudentLanguagePopup" parent="." unique_id=1290003403 instance=ExtResource("11_chglg")]
 unique_name_in_owner = true

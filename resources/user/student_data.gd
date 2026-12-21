@@ -16,9 +16,9 @@ enum Level {
 ## a student saved before languages were per student: that one plays in the
 ## account's language, which is what TeacherSettings.get_student_locale answers.
 ##
-## Local only for now. The server has no locale per student yet, so this is never
-## sent nor read back by the synchronization -- TeacherSettings.update_from_dict
-## carries it over when the server's copy of the students replaces the local one.
+## The server's: it is changed through /set_student_language only, never pushed by
+## the synchronization, and read back from every answer that lists the students
+## (TeacherSettings.update_from_dict, set_data_student_with_code).
 @export var locale: String = ""
 
 

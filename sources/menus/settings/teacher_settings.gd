@@ -423,6 +423,11 @@ func _on_change_language_popup_accepted(new_language: String) -> void:
 		return
 	Log.warn("SettingsTeacherSettings: Change language from %s to %s" % [current_language, new_language])
 
+	# Whether every student goes along, the box under the languages. Without it each
+	# student keeps the language they play in: the account's language is the one new
+	# students start in.
+	var move_students: bool = change_language_popup.moves_students()
+
 	if UserDataManager.is_guest():
 		# Nothing changes until the new language's pack is in reach: installed, or
 		# offered by the server. An account's change is gated the same way, by needing
@@ -432,29 +437,24 @@ func _on_change_language_popup_accepted(new_language: String) -> void:
 			Log.warn("SettingsTeacherSettings: No %s pack in reach; the guest's language is unchanged" % new_language)
 			change_language_error_popup.show()
 			return
-		# The students move to the new language and every language keeps its saves on
-		# this device. The splash then takes the guest through the new pack.
-		UserDataManager.change_account_language(new_language)
+		# Every language keeps its saves on this device. The splash then takes the
+		# guest through the new pack.
+		UserDataManager.change_account_language(new_language, move_students)
 		get_tree().change_scene_to_file(SPLASH_SCREEN_PATH)
 		return
 
-	# TODO(next-version sync): the server still holds one language per account, and
-	# /reset_language empties the progress it keeps for every student. Until it keeps
-	# data per student and per language, this is still the call to make: the old
-	# /set_language would leave the old language's progress on the server, and the
-	# synchronization would then read it against the new pack. Once the server is
-	# per language, call /set_language instead, and leave the students where they are
-	# unless the educator asks to move them.
-	var res: Dictionary = await ServerManager.reset_language(new_language)
+	# The server erases nothing: every student's data stays filed under the language
+	# it was played in, and the students move only when the educator asked for it.
+	var res: Dictionary = await ServerManager.set_user_language(new_language, move_students)
 	if res.code != 200:
-		Log.error("SettingsTeacherSettings: Reset language request failed. Error code %d" % res.code)
+		Log.error("SettingsTeacherSettings: Set language request failed. Error code %d" % res.code)
 		change_language_error_popup.show()
 		return
 
-	# Server confirmed. Nothing local is deleted any more: the students move to the new
-	# language, every language keeps its saves on this device, and going back to one
-	# finds them. The splash revalidates the language and installs the new pack.
-	UserDataManager.change_account_language(new_language, true)
+	# Server confirmed. Nothing local is deleted: every language keeps its saves on
+	# this device, and going back to one finds them. The splash revalidates the
+	# language and installs the new pack.
+	UserDataManager.change_account_language(new_language, move_students, true)
 	get_tree().change_scene_to_file(SPLASH_SCREEN_PATH)
 
 
@@ -494,9 +494,17 @@ func _on_student_language_popup_accepted(new_language: String) -> void:
 		return
 	if not is_inside_tree():
 		return
-	# Saved before anything else, so the panel reloads the student in their new
-	# language. Local for now: the server has no language per student yet.
-	# TODO(next-version sync): send it to the server with the student's data.
+	# The server first: the student's language is the server's, and every other
+	# device takes it from there. Online only -- there is nothing to queue it in.
+	if not UserDataManager.is_guest():
+		var res: Dictionary = await ServerManager.set_student_language(code, new_language)
+		if not is_inside_tree():
+			return
+		if res.code != 200:
+			Log.error("SettingsTeacherSettings: Set student language request failed. Error code %d" % res.code)
+			change_language_error_popup.show()
+			return
+	# Saved before anything else, so the panel reloads the student in their new language.
 	if not UserDataManager.set_student_language(code, new_language):
 		change_language_error_popup.show()
 		return
@@ -530,7 +538,7 @@ func _on_add_student_popup_accepted() -> void:
 		else:
 			_report_student_limit()
 		return
-	var res: Dictionary = await ServerManager.add_student({"device": selected_device})
+	var res: Dictionary = await ServerManager.add_student({"device": selected_device, "locale": UserDataManager.get_language()})
 	if res.code == 200:
 		UserDataManager.update_configuration(res.body as Dictionary)
 		show_device(selected_device)
@@ -592,7 +600,7 @@ func _on_add_device_popup_accepted() -> void:
 		else:
 			_report_student_limit()
 		return
-	var res: Dictionary = await ServerManager.add_student({"device": last_device_id + 1})
+	var res: Dictionary = await ServerManager.add_student({"device": last_device_id + 1, "locale": UserDataManager.get_language()})
 	if res.code == 200:
 		UserDataManager.update_configuration(res.body as Dictionary)
 		# Show the device just created rather than leaving the teacher on the old

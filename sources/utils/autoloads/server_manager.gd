@@ -493,17 +493,22 @@ func get_user_language() -> Dictionary:
 	return _response()
 
 
-func set_user_language(language: String) -> Dictionary:
-	var data: Dictionary = {"language": language}
-	await _post_request("set_language", data)
+## Sets the account's language, the one new students start in. Erases nothing.
+## `apply_to_students` moves every student of the account to it as well; without it
+## each keeps their own.
+func set_user_language(language: String, apply_to_students: bool = false) -> Dictionary:
+	loading_rect.show()
+	Log.info("ServerManager: Set language request initiated for %s (students moved: %s)" % [language, str(apply_to_students)])
+	await _post_json_request("set_language", {"language": language, "apply_to_students": apply_to_students})
 	return _response()
 
 
-func reset_language(language: String) -> Dictionary:
+## Puts the student `code` on `locale`, on the server. Nothing of theirs is erased,
+## in any language. Online only: there is no queue for it.
+func set_student_language(student_code: int, locale: String) -> Dictionary:
 	loading_rect.show()
-	Log.warn("ServerManager: Reset language request initiated for %s" % language)
-	var data: Dictionary = {"language": language}
-	await _post_request("reset_language", data)
+	Log.info("ServerManager: Set student language request initiated for code %d, %s" % [student_code, locale])
+	await _post_json_request("set_student_language", {"code": student_code, "locale": locale})
 	return _response()
 
 #region Sender functions

@@ -4,9 +4,10 @@ extends GutTest
 ## A student's progression panel says which language they play in and offers to
 ## change it; a student whose pack is not on the device gets a notice instead of
 ## lesson rows built from another language's pack. Changing the account's own
-## language moves the students who played in it, and erases nothing.
+## language moves the students only when the educator asks for it, and erases nothing.
 
 const SCENE: String = "res://sources/menus/settings/lesson_unlocks.tscn"
+const POPUP_SCENE: String = "res://sources/ui/change_language_popup.tscn"
 ## Not a real locale, so its pack is never installed.
 const MISSING_PACK: String = "zz_NONE"
 
@@ -35,24 +36,43 @@ func _account() -> TeacherSettings:
 	return settings
 
 
-func test_the_account_s_students_follow_it_to_a_new_language() -> void:
+func test_moving_every_student_puts_each_on_the_new_language() -> void:
 	var settings: TeacherSettings = _account()
 	settings.set_student_locale(124, "es_AR")
-	var moved: int = settings.move_students_with_language("fr_FR", "pt_BR")
-	assert_eq(moved, 2)
-	assert_eq(settings.get_student_locale(123), "pt_BR")
-	assert_eq(settings.get_student_locale(125), "pt_BR")
-	assert_eq(settings.get_student_locale(124), "es_AR",
-			"a student the educator gave another language keeps it")
+	var moved: int = settings.move_all_students_to("pt_BR")
+	assert_eq(moved, 3, "every student, as the server does with apply_to_students")
+	for code: int in [123, 124, 125]:
+		assert_eq(settings.get_student_locale(code), "pt_BR")
 
 
-func test_after_the_move_they_no_longer_depend_on_the_account_language() -> void:
+func test_without_the_move_each_student_keeps_their_language() -> void:
 	var settings: TeacherSettings = _account()
-	settings.move_students_with_language("fr_FR", "pt_BR")
+	settings.set_student_locale(124, "es_AR")
+	settings.pin_student_languages()
 	settings._language = "pt_BR"
-	settings._language = "es_CO"
-	assert_eq(settings.get_student_locale(123), "pt_BR",
-			"moved explicitly, so a later default does not drag them along")
+	assert_eq(settings.get_student_locale(123), "fr_FR",
+			"pinned to the old account language, so the new default does not drag them along")
+	assert_eq(settings.get_student_locale(124), "es_AR")
+
+
+func test_the_language_popup_offers_the_move_for_the_account_only() -> void:
+	var account_popup: ChangeLanguagePopup = (load(POPUP_SCENE) as PackedScene).instantiate()
+	account_popup.offer_move_students = true
+	add_child_autofree(account_popup)
+	var student_popup: ChangeLanguagePopup = (load(POPUP_SCENE) as PackedScene).instantiate()
+	add_child_autofree(student_popup)
+	await get_tree().process_frame
+	account_popup.show_for_current_language("fr_FR")
+	student_popup.show_for_current_language("fr_FR")
+	assert_true(account_popup.move_students_row.visible)
+	assert_false(student_popup.move_students_row.visible)
+	assert_false(account_popup.moves_students(), "unticked when the popup opens")
+	account_popup.move_students_check.button_pressed = true
+	assert_true(account_popup.moves_students())
+	account_popup.show_for_current_language("fr_FR")
+	assert_false(account_popup.moves_students(), "a choice made for one change only")
+	student_popup.move_students_check.button_pressed = true
+	assert_false(student_popup.moves_students(), "never for a student's own language")
 
 
 func test_the_panel_names_the_student_s_language() -> void:
@@ -107,7 +127,8 @@ func test_the_new_strings_are_translated_in_every_language() -> void:
 	var was: String = TranslationServer.get_locale()
 	for locale: String in ["fr", "es", "pt_BR", "it"]:
 		TranslationServer.set_locale(locale)
-		for key: String in ["STUDENT_LANGUAGE_BUTTON", "STUDENT_LANGUAGE_POPUP", "STUDENT_PACK_MISSING"]:
+		for key: String in ["STUDENT_LANGUAGE_BUTTON", "STUDENT_LANGUAGE_POPUP", "STUDENT_PACK_MISSING",
+				"MOVE_ALL_STUDENTS_TO_LANGUAGE", "CHANGE_LANGUAGE_POPUP"]:
 			assert_ne(tr(key), key, "%s in %s" % [key, locale])
 		assert_string_contains(tr("STUDENT_LANGUAGE_BUTTON"), "{language}")
 	TranslationServer.set_locale(was)

@@ -895,6 +895,10 @@ func apply_account_language() -> void:
 ## Gives `student_code` the language `locale`, and saves it. Every language the
 ## student has played in keeps its saves, so going back to one finds them where they
 ## left it. False when the student or the language is unknown.
+##
+## For a registered account the server has made the change already
+## (/set_student_language) and moved the student's timestamp, so the next
+## synchronization pulls their profile back, language included.
 func set_student_language(student_code: int, locale: String) -> bool:
 	if not teacher_settings or not teacher_settings.set_student_locale(student_code, locale):
 		return false
@@ -903,19 +907,20 @@ func set_student_language(student_code: int, locale: String) -> bool:
 	return true
 
 
-## Changes the account's own language, and moves the students who played in the old
-## one to it. Nothing local is erased: every language keeps its saves, on this device.
+## Changes the account's own language: the interface's, and the one new students
+## start in. Nothing local is erased: every language keeps its saves, on this device.
 ##
-## TODO(next-version sync): this moves the students because the server still keeps a
-## single language per account, and /reset_language -- which the settings call first
-## for a registered account -- empties the progress it holds. Once the server keeps
-## data per student and per language, the account's language only sets the default
-## for new students, and moving the others becomes an offer.
-func change_account_language(new_language: String, server_validated: bool = false) -> void:
-	var old_language: String = get_language()
+## `move_students` puts every student on the new language too, what the educator
+## asks for with /set_language's `apply_to_students`. Without it each student keeps
+## the language they play in, including those who had none of their own and played
+## in the account's.
+func change_account_language(new_language: String, move_students: bool, server_validated: bool = false) -> void:
 	if teacher_settings:
-		var moved: int = teacher_settings.move_students_with_language(old_language, new_language)
-		Log.info("UserDataManager: %d students move from %s to %s with the account" % [moved, old_language, new_language])
+		if move_students:
+			var moved: int = teacher_settings.move_all_students_to(new_language)
+			Log.info("UserDataManager: %d students move to %s with the account" % [moved, new_language])
+		else:
+			teacher_settings.pin_student_languages()
 		# Applied even when the server had already confirmed a language: this one replaces it.
 		teacher_settings.server_language_validated = false
 	set_language(new_language, server_validated)
@@ -938,6 +943,20 @@ func _locale_of_student(code: String) -> String:
 	if teacher_settings and code.is_valid_int():
 		locale = teacher_settings.get_student_locale(int(code))
 	return locale if not locale.is_empty() else get_language()
+
+
+## Whether `text` is written as a pack locale, `ll_CC`: what the server files a
+## student's data under, and what each language's save folder is called.
+static func is_locale_code(text: String) -> bool:
+	if text.length() != 5 or text[2] != "_":
+		return false
+	for index: int in [0, 1]:
+		if text[index] < "a" or text[index] > "z":
+			return false
+	for index: int in [3, 4]:
+		if text[index] < "A" or text[index] > "Z":
+			return false
+	return true
 
 
 ## Whether the pack of `locale` is on this device.
@@ -1284,38 +1303,54 @@ func save_student_progression_for_code(device: int, code: int, locale: String, p
 
 ## Stores the progression the server sent for `student_code` in `locale`.
 ##
-## Refused unless `locale`'s pack is the open one: the lessons received are checked
-## against it, and another language's lesson count would prune them for nothing.
-## The file is left alone then, so the next synchronization pulls it again.
+## Checked against `locale`'s own pack: it is opened for the time of the check when
+## it is not the open one, and the open pack is put back before returning. Nothing
+## awaits in between, so nothing else ever sees the other pack open. A language
+## whose pack is not on this device is stored as received: the integrity check runs
+## when that pack is opened for the student (StudentProgression.init_unlocks).
 func set_student_progression_data(student_code: int, locale: String, version: String, new_data: Dictionary[int, Dictionary], updated_at: String, highest_boss_defeated: int = -1) -> void:
-	Log.trace("UserDataManager: Setting student progression data for code %s version %s" % [str(student_code), version])
-	if locale.is_empty() or locale != Database.language:
-		Log.warn("UserDataManager: Not saving the %s progression of code %s while the %s pack is open" % [locale, str(student_code), Database.language])
+	Log.trace("UserDataManager: Setting student progression data for code %s in %s, version %s" % [str(student_code), locale, version])
+	if locale.is_empty():
+		Log.error("UserDataManager: No language given for the progression of student %d" % student_code)
 		return
-	var lessons_in_pack: int = Database.get_lessons_count()
-	if lessons_in_pack <= 0:
+	var previous_pack: String = Database.language
+	var previous_open: bool = Database.is_open
+	var checked: bool = is_pack_installed(locale)
+	if checked and (Database.language != locale or not Database.is_open):
+		Database.language = locale
+	_store_student_progression(student_code, locale, checked, version, new_data, updated_at, highest_boss_defeated)
+	if Database.language != previous_pack or Database.is_open != previous_open:
+		Database.language = previous_pack
+		if not previous_open:
+			Database.close()
+
+
+func _store_student_progression(student_code: int, locale: String, checked: bool, version: String, new_data: Dictionary[int, Dictionary], updated_at: String, highest_boss_defeated: int) -> void:
+	var lessons_in_pack: int = Database.get_lessons_count() if checked else 0
+	if checked and lessons_in_pack <= 0:
 		# Without the lesson count nothing can be validated, and saving would
 		# stamp the server timestamp on data we cannot interpret. Leave the file
 		# alone so the next synchronization pulls the server copy again.
-		Log.error("UserDataManager: Refusing to save progression for code %s: the lesson database is unavailable" % str(student_code))
+		Log.error("UserDataManager: Refusing to save progression for code %s: the %s lesson database is unavailable" % [str(student_code), locale])
 		return
 	var current_data: StudentProgression = get_student_progression_for_code(0, student_code, locale)
 	if current_data == null:
 		current_data = StudentProgression.new(locale)
 	current_data.version = version
 	current_data.unlocks = new_data
-	# Assigning `unlocks` runs ensure_data_integrity(). Dropping lessons beyond
-	# the pack's range is legitimate — the server may still hold rows from a
-	# larger, older pack — so only the lessons the current pack actually has must
-	# survive. Anything less means the integrity check destroyed data we were
-	# asked to store, and persisting it would push the loss back to the server.
-	var received_in_range: int = 0
-	for lesson_number: int in new_data.keys():
-		if lesson_number >= 1 and lesson_number <= lessons_in_pack:
-			received_in_range += 1
-	if current_data.unlocks.size() < received_in_range:
-		Log.error("UserDataManager: Refusing to save progression for code %s: %d lessons in range received from server, %d survived the integrity check" % [str(student_code), received_in_range, current_data.unlocks.size()])
-		return
+	if checked:
+		# Assigning `unlocks` runs ensure_data_integrity() against the pack opened
+		# above. Dropping lessons beyond the pack's range is legitimate -- the server
+		# may still hold rows from a larger, older pack -- so only the lessons the pack
+		# actually has must survive. Anything less means the integrity check destroyed
+		# data we were asked to store, and persisting it would push the loss back.
+		var received_in_range: int = 0
+		for lesson_number: int in new_data.keys():
+			if lesson_number >= 1 and lesson_number <= lessons_in_pack:
+				received_in_range += 1
+		if current_data.unlocks.size() < received_in_range:
+			Log.error("UserDataManager: Refusing to save progression for code %s: %d lessons in range received from server, %d survived the integrity check" % [str(student_code), received_in_range, current_data.unlocks.size()])
+			return
 	if highest_boss_defeated >= 0:
 		current_data.highest_boss_defeated = highest_boss_defeated
 	current_data.last_modified = updated_at
@@ -1323,7 +1358,7 @@ func set_student_progression_data(student_code: int, locale: String, version: St
 	if err != OK:
 		Log.error("UserDataManager: Error while saving student progression: %s" % error_string(err))
 	else:
-		Log.trace("UserDataManager: Student progression updated for code %s" % str(student_code))
+		Log.trace("UserDataManager: Student progression updated for code %s in %s" % [str(student_code), locale])
 
 
 func add_level_time(lesson_number: int, game_number: int, time_spent: int) -> void:
@@ -1739,6 +1774,27 @@ func find_student_dir(student_code: int, locale: String) -> String:
 		if sub_file == str(student_code):
 			return lang_dir.path_join(sub_file)
 		return "")
+
+
+## Every language `student_code` has a save folder in, on any device of this account.
+## These are the languages the synchronization compares, besides the ones the server
+## lists; a folder whose name is not written as a locale is left out.
+func get_student_locales_on_disk(student_code: int) -> Array[String]:
+	var locales: Array[String] = []
+	if not _device_settings or _device_settings.teacher.is_empty():
+		return locales
+	var teacher_path: String = "user://".path_join(_device_settings.teacher)
+	for device: String in DirAccess.get_directories_at(teacher_path):
+		if not device.is_valid_int():
+			continue
+		var device_path: String = teacher_path.path_join(device)
+		for locale: String in DirAccess.get_directories_at(device_path):
+			if locale in locales or not is_locale_code(locale):
+				continue
+			if DirAccess.dir_exists_absolute(device_path.path_join(locale).path_join(str(student_code))):
+				locales.append(locale)
+	locales.sort()
+	return locales
 
 
 ## The device folder `student_code` has saves in, in any language.

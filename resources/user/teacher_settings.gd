@@ -72,8 +72,10 @@ func update_from_dict(dict: Dictionary) -> void:
 	if dict.has("language") and not dict.language == null and dict.language is String and dict.language in Utils.SUPPORTED_LOCALES.keys():
 		UserDataManager.set_language(dict.language as String, true)
 	
-	# The server knows nothing of a student's language yet, so the copy it sends has
-	# none: each student keeps the one this device had for them.
+	# Each student's language is the server's: only /set_student_language changes it,
+	# and every answer that lists the students carries it. A copy without one -- a
+	# server from before languages were per student -- leaves each student the one
+	# this device had for them.
 	var known_locales: Dictionary[int, String] = {}
 	for known: StudentData in get_all_students_data():
 		if not known.locale.is_empty():
@@ -94,7 +96,9 @@ func update_from_dict(dict: Dictionary) -> void:
 				student.level = student_dico.level
 			if student_dico.has("updated_at"):
 				student.last_modified = student_dico.updated_at
-			student.locale = known_locales.get(student.code, "")
+			var server_locale: String = _valid_locale(student_dico.get("locale"))
+			student.locale = server_locale if not server_locale.is_empty() \
+					else known_locales.get(student.code, "")
 			device_students.append(student)
 		
 		students[int(device)] = device_students
@@ -246,22 +250,27 @@ func get_student_device(student_code: int) -> int:
 	return -1
 
 
-func set_data_student_with_code(student_code: int, new_device_id: int, new_name: String, new_age: int, new_last_modified: String) -> void:
+## Stores the profile the server sent for `student_code`. `new_locale` is the
+## student's language on the server; "" (a server that sends none) keeps the local one.
+func set_data_student_with_code(student_code: int, new_device_id: int, new_name: String, new_age: int, new_last_modified: String, new_locale: String = "") -> void:
 	update_student_device(student_code, new_device_id)
 	if not students.has(new_device_id):
 		students.set(new_device_id, [])
 	var found: bool = false
+	var locale: String = _valid_locale(new_locale)
 	for student_data: StudentData in students[new_device_id]:
 		if student_data.code == student_code:
 			student_data.name = new_name
 			student_data.age = new_age
 			student_data.last_modified = new_last_modified
+			if not locale.is_empty():
+				student_data.locale = locale
 			return
 	if not found:
 		Log.warn("TeacherSettings: Student %d not found to set data on it. Creating new student data" % student_code)
 		var new_student_data: StudentData = StudentData.new()
 		new_student_data.code = student_code
-		new_student_data.locale = language
+		new_student_data.locale = locale if not locale.is_empty() else language
 		new_student_data.name = new_name
 		new_student_data.age = new_age
 		new_student_data.last_modified = new_last_modified
@@ -305,8 +314,9 @@ func get_locales_in_use(device: int = 0) -> Array[String]:
 ##
 ## Nothing of the student's is moved or erased: each language keeps its own saves,
 ## so going back to one finds the student where they left it. Not stamped on
-## `last_modified`, which is the student's data the server holds -- the locale is
-## local for now (see StudentData.locale).
+## `last_modified`: for a registered account the server has already made the change
+## (/set_student_language) and moved the student's own timestamp, which the caller
+## copies; a guest has no server.
 func set_student_locale(student_code: int, locale: String) -> bool:
 	if locale not in Utils.SUPPORTED_LOCALES.keys():
 		Log.warn("TeacherSettings: set_student_locale: unsupported locale %s" % locale)
@@ -320,16 +330,33 @@ func set_student_locale(student_code: int, locale: String) -> bool:
 	return true
 
 
-## Puts every student who plays in `old_language` on `new_language`, and returns how
-## many there were. Students the educator gave another language keep it.
+## Puts every student of the account on `new_language`, and returns how many
+## changed. What the server does when the educator asks /set_language to move every
+## student (`apply_to_students`).
 ##
-## Run before the account's own language changes: a student with no locale of their
-## own plays in the account's, so afterwards they could no longer be told apart.
-## Nothing of theirs is erased; their saves in `old_language` stay in its folder.
-func move_students_with_language(old_language: String, new_language: String) -> int:
+## Nothing of theirs is erased; their saves in every other language stay in its folder.
+func move_all_students_to(new_language: String) -> int:
 	var moved: int = 0
 	for student_data: StudentData in get_all_students_data():
-		if locale_of(student_data) == old_language:
+		if locale_of(student_data) != new_language:
 			student_data.locale = new_language
 			moved += 1
 	return moved
+
+
+## Gives every student who has no language of their own the account's, so changing
+## the account's language does not take them along: only new students start in it.
+##
+## Run before the account's own language changes, since a student with no locale of
+## their own plays in whatever the account's is.
+func pin_student_languages() -> void:
+	for student_data: StudentData in get_all_students_data():
+		if student_data.locale.is_empty():
+			student_data.locale = language
+
+
+## `value` when it is a locale Kalulu has, "" otherwise.
+static func _valid_locale(value: Variant) -> String:
+	if value is String and (value as String) in Utils.SUPPORTED_LOCALES.keys():
+		return value
+	return ""

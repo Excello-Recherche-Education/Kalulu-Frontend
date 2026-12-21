@@ -151,10 +151,22 @@ func test_a_language_kalulu_does_not_have_is_refused() -> void:
 		tracked_error.handled = true
 
 
-func test_the_server_copy_of_the_students_keeps_their_languages() -> void:
+func test_the_server_s_language_of_each_student_is_taken() -> void:
 	var settings: TeacherSettings = _account("fr_FR")
 	settings.set_student_locale(124, "es_AR")
-	# What the server sends: the students, with no language to any of them.
+	settings.update_from_dict({"students": {
+		"1": [{"code": 123, "name": "A", "locale": "pt_BR"}, {"code": 124, "name": "B", "locale": "fr_FR"}],
+		"2": [{"code": 125, "name": "C", "locale": "xx_XX"}],
+	}})
+	assert_eq(settings.get_student_locale(123), "pt_BR")
+	assert_eq(settings.get_student_locale(124), "fr_FR", "the server's, over this device's")
+	assert_eq(settings.get_student_locale(125), "fr_FR", "a language Kalulu has not is not taken")
+
+
+func test_a_server_copy_without_languages_keeps_the_local_ones() -> void:
+	var settings: TeacherSettings = _account("fr_FR")
+	settings.set_student_locale(124, "es_AR")
+	# What a server from before languages were per student sends.
 	settings.update_from_dict({"students": {
 		"1": [{"code": 123, "name": "A"}, {"code": 124, "name": "B"}],
 		"2": [{"code": 125, "name": "C"}],
@@ -250,12 +262,33 @@ func test_a_progression_with_no_language_is_checked_as_before() -> void:
 		tracked_error.handled = true
 
 
-func test_the_server_s_progression_is_not_stored_against_another_pack() -> void:
+func test_the_server_s_progression_is_checked_against_its_own_pack() -> void:
 	_signed_in(PACK_A)
 	Database.language = PACK_B
-	UserDataManager.set_student_progression_data(123, PACK_A, "1", _unlocks(LESSONS_IN_A), "2026-12-21T10:00:00")
-	assert_false(FileAccess.file_exists(UserDataManager.get_student_progression_path(1, 123, PACK_A)),
-			"left for the next synchronization, rather than checked against the wrong lessons")
+	# Seven lessons sent for pack A, which has five: 6 and 7 go, 4 and 5 stay -- pack
+	# B, the open one, has three only and would have dropped them too.
+	UserDataManager.set_student_progression_data(123, PACK_A, "1", _unlocks(LESSONS_IN_A + 2), "2026-12-21T10:00:00")
+	var stored: StudentProgression = ResourceLoader.load(UserDataManager.get_student_progression_path(1, 123, PACK_A),
+			"", ResourceLoader.CACHE_MODE_IGNORE)
+	assert_not_null(stored, "stored in pack A's saves")
+	assert_eq(stored.unlocks.size(), LESSONS_IN_A)
+	assert_eq(stored.last_modified, "2026-12-21T10:00:00")
+	assert_eq(Database.language, PACK_B, "the open pack is put back")
+	assert_true(Database.is_open)
+	assert_eq(Database.get_lessons_count(), LESSONS_IN_B)
+	for tracked_error: GutTrackedError in get_errors():
+		tracked_error.handled = true
+
+
+func test_a_progression_whose_pack_is_not_here_is_stored_as_received() -> void:
+	_signed_in(PACK_A)
+	Database.language = PACK_B
+	UserDataManager.set_student_progression_data(123, "zz_CC", "1", _unlocks(7), "2026-12-21T10:00:00")
+	var stored: StudentProgression = ResourceLoader.load(UserDataManager.get_student_progression_path(1, 123, "zz_CC"),
+			"", ResourceLoader.CACHE_MODE_IGNORE)
+	assert_not_null(stored)
+	assert_eq(stored.unlocks.size(), 7, "checked once that pack is opened for the student")
+	assert_eq(Database.language, PACK_B)
 	for tracked_error: GutTrackedError in get_errors():
 		tracked_error.handled = true
 
