@@ -239,7 +239,7 @@ func _on_device_change_button_pressed() -> void:
 func _on_name_changed(new_name: String) -> void:
 	UserDataManager.teacher_settings.update_student_name(student, new_name)
 	teacher_settings.update_student_name(student, new_name)
-	Log.info("LessonUnlocks: Updated student %d name to %s" % [student, new_name])
+	Log.info("LessonUnlocks: Updated student %d name" % student)
 
 
 func _device_selection_refresh() -> void:
