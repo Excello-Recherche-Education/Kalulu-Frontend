@@ -593,6 +593,7 @@ func register_guest(registered: TeacherSettings) -> bool:
 		return false
 	registered.is_guest = false
 	registered.registering_as = ""
+	registered.student_languages_to_send = true
 	var guest_folder: String = "user://".path_join(GUEST_FOLDER)
 
 	if not DirAccess.dir_exists_absolute(guest_folder) \

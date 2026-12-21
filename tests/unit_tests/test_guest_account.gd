@@ -597,6 +597,8 @@ func test_registering_moves_everything_and_clears_the_guest() -> void:
 	var saved: TeacherSettings = load(UserDataManager.get_teacher_settings_path()) as TeacherSettings
 	assert_false(saved.is_guest, "the account on disk is no longer a guest")
 	assert_eq(saved.token, "a-token")
+	assert_true(saved.student_languages_to_send,
+			"/register takes no student language, so the first synchronization sends them")
 
 
 func test_registering_needs_a_token() -> void:

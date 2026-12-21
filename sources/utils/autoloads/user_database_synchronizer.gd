@@ -61,6 +61,34 @@ func _check_internet() -> bool:
 	return false
 
 
+## Sends the language of each student of a guest that has just become an account,
+## once. Returns false when the synchronization must stop: reading the server's
+## languages back before they reached it would put every student on the account's.
+##
+## A refusal (4xx) is not retried: the student then takes the server's language, and
+## their saves in this one stay on the device for when the educator puts them back.
+func _send_student_languages() -> bool:
+	var settings: TeacherSettings = UserDataManager.teacher_settings
+	if not settings.student_languages_to_send:
+		return true
+	for student_data: StudentData in settings.get_all_students_data():
+		var locale: String = settings.locale_of(student_data)
+		if locale == settings.language:
+			continue
+		var res: Dictionary = await (ServerManager as ServerManagerClass).set_student_language(student_data.code, locale)
+		if res.code == 200:
+			continue
+		if res.code == 0 or res.code >= 500:
+			Log.warn("UserDatabaseSynchronizer: Cannot send student %d's language yet (code %d). Canceling synchronization." % [student_data.code, res.code])
+			set_loading_bar_text("SYNCHRONIZATION_ERROR_NO_SERVER")
+			stop_sync()
+			return false
+		Log.error("UserDatabaseSynchronizer: The server refused %s for student %d (code %d)" % [locale, student_data.code, res.code])
+	settings.student_languages_to_send = false
+	UserDataManager.save_teacher_settings()
+	return true
+
+
 func _pull_timestamps() -> Dictionary:
 	set_loading_bar_text("SYNCHRONIZATION_ASK_SERVER_TIMESTAMP")
 	var res: Dictionary = await (ServerManager as ServerManagerClass).pull_timestamps()
@@ -575,6 +603,9 @@ func synchronize() -> void:
 	await start_sync()
 
 	if not await _check_internet():
+		return
+
+	if not await _send_student_languages():
 		return
 
 	var response_body: Dictionary = await _pull_timestamps()

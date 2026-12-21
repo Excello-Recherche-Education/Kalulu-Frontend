@@ -35,6 +35,11 @@ const AVAILABLE_CODES: Array[int] = [123, 124, 125, 126, 132, 134, 135, 136, 142
 ## request leaves. Lets that account claim the guest if the answer never came back
 ## -- see UserDataManager.adopt_guest_for. Empty on any other account.
 @export var registering_as: String = ""
+## Set when a guest becomes an account: its students' languages are on this device
+## only, since /register takes none, and the server gives each the account's. The
+## synchronization sends them (/set_student_language) before it reads the server's
+## back, then clears this.
+@export var student_languages_to_send: bool = false
 
 var devices_count: int
 var password: String
