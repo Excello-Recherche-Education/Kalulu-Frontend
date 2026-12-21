@@ -20,6 +20,9 @@ var student: String = "":
 	set(student_name):
 		student = student_name
 		student_progression = null
+		if student and student_locale.is_empty():
+			# Set without login_student: the student's own language, as it would have.
+			student_locale = _locale_of_student(student)
 		if student:
 			_load_student_progression()
 			_load_student_remediation()
@@ -28,12 +31,16 @@ var student: String = "":
 			_load_student_difficulty()
 			_load_student_speeches()
 		else:
+			student_locale = ""
 			student_progression = null
 			_student_difficulty = null
 			_student_remediation = null
 			_student_confusion_matrix = null
 			_student_boss_data = null
 			_student_speeches = null
+## The language the student who is playing plays in, "" when nobody is. Set before
+## `student`, whose setter loads the saves from this language's folder.
+var student_locale: String = ""
 var student_session_id: int = 0
 var _device_settings: DeviceSettings
 var teacher_settings: TeacherSettings
@@ -58,6 +65,7 @@ func _ready() -> void:
 	_complete_pending_registration()
 	if get_device_settings().teacher:
 		_load_teacher_settings()
+	apply_account_language()
 	
 	purge_user_folders_if_needed()
 
@@ -157,7 +165,7 @@ func register(register_settings: TeacherSettings) -> bool:
 	DirAccess.make_dir_recursive_absolute(get_teacher_folder())
 	teacher_settings = register_settings
 	save_teacher_settings()
-	Log.info("UserDataManager: Register successful for user %s" % register_settings.email)
+	Log.info("UserDataManager: Register successful for user %s" % Log.mask_email(register_settings.email))
 	return true
 
 
@@ -216,8 +224,9 @@ func login(infos: Dictionary) -> bool:
 	
 	if teacher_settings.students.keys().size() == 1:
 		set_device_id(teacher_settings.students.keys()[0] as int)
+	apply_account_language()
 	
-	Log.info("UserDataManager: Login successful for teacher %s" % infos.email)
+	Log.info("UserDataManager: Login successful for teacher %s" % Log.mask_email(infos.email))
 	return true
 
 
@@ -288,6 +297,9 @@ func logout() -> void:
 	teacher_settings = null
 	if student:
 		student = ""
+	student_locale = ""
+	# Back to the device's own language, which is what a signed-out device speaks.
+	apply_account_language()
 	Log.info("UserDataManager: Logout complete - device, teacher, and student data cleared")
 
 
@@ -332,6 +344,13 @@ func login_student(code: String) -> bool:
 	if students:
 		for stud: StudentData in students:
 			if int(stud.code) == int(code):
+				var locale: String = teacher_settings.locale_of(stud)
+				if not is_pack_installed(locale):
+					Log.warn("UserDataManager: LoginStudent: the %s pack student %s plays in is not installed" % [locale, code])
+					return false
+				# The pack first: the saves are read against it as they load.
+				open_pack(locale)
+				student_locale = locale
 				student = code
 				_start_student_session()
 				# A guest is unknown to the server, which would only refuse the session.
@@ -354,6 +373,9 @@ func logout_student() -> bool:
 	
 	_start_student_session(true)
 	student = ""
+	student_locale = ""
+	# The screens between two children speak the account's pack.
+	open_pack(get_language())
 	Log.info("UserDataManager: Student logged out")
 	return true
 
@@ -469,7 +491,7 @@ func resume_guest() -> bool:
 		Log.info("UserDataManager: Guest account resumed")
 	else:
 		Log.info("UserDataManager: Account %s resumed from the guest folder it has not left yet"
-				% teacher_settings.email)
+				% Log.mask_email(teacher_settings.email))
 	return true
 
 
@@ -510,14 +532,14 @@ func adopt_guest_for(infos: Dictionary) -> bool:
 	if not claimed:
 		return false
 	if not same_codes(guest, infos.get("students", {})):
-		Log.warn("UserDataManager: AdoptGuest: %s does not hold the guest's codes; the guest stays" % email)
+		Log.warn("UserDataManager: AdoptGuest: %s does not hold the guest's codes; the guest stays" % Log.mask_email(email))
 		return false
 	var registered: TeacherSettings = guest.detached_copy()
 	registered.email = email
 	registered.token = str(infos.get("token", ""))
 	if infos.has("last_modified") and infos.last_modified is String:
 		registered.last_modified = infos.last_modified
-	Log.info("UserDataManager: The guest on this device belongs to %s; joining it" % email)
+	Log.info("UserDataManager: The guest on this device belongs to %s; joining it" % Log.mask_email(email))
 	return register_guest(registered)
 
 
@@ -601,7 +623,7 @@ func register_guest(registered: TeacherSettings) -> bool:
 		_save_device_settings()
 		return false
 	teacher_settings = registered
-	Log.info("UserDataManager: Guest account registered as %s" % registered.email)
+	Log.info("UserDataManager: Guest account registered as %s" % Log.mask_email(registered.email))
 
 	# Steps 2 and 3.
 	_complete_pending_registration()
@@ -630,7 +652,7 @@ func _complete_pending_registration() -> void:
 		if not _guest_folder_holds_account(email):
 			# Step 1 never happened: there is no account here to move. The guest keeps
 			# the address on it, for adopt_guest_for.
-			Log.info("UserDataManager: Registration as %s never reached this device; dropping the note" % email)
+			Log.info("UserDataManager: Registration as %s never reached this device; dropping the note" % Log.mask_email(email))
 			_device_settings.pending_account = ""
 			_save_device_settings()
 			return
@@ -655,7 +677,7 @@ func _complete_pending_registration() -> void:
 				_save_device_settings()
 			return
 	if not FileAccess.file_exists(_get_teacher_settings_path(email)):
-		Log.error("UserDataManager: Pending registration for %s, but its folder holds no account" % email)
+		Log.error("UserDataManager: Pending registration for %s, but its folder holds no account" % Log.mask_email(email))
 		_device_settings.pending_account = ""
 		_save_device_settings()
 		return
@@ -679,7 +701,7 @@ func _point_device_at(email: String) -> void:
 		_device_settings.teacher = email
 	_device_settings.pending_account = ""
 	_save_device_settings()
-	Log.info("UserDataManager: Registered guest now lives at %s" % "user://".path_join(email))
+	Log.info("UserDataManager: Registered guest now lives at %s" % "user://".path_join(Log.mask_email(email)))
 
 
 ## Moves a folder, by renaming it where the system allows and by copying it where it
@@ -770,30 +792,6 @@ func remove_guest_student(code: int) -> bool:
 	return true
 
 
-## Erases every student's saves in the guest account, keeping the students and their
-## codes -- what /reset_language does to a registered account on the server.
-##
-## A change of language goes through here, exactly as it does for an account, and the
-## warning before it says so. Keeping the old language's progress instead would make
-## the guest something no account can be: the server holds one progression per
-## student, with no language to it, so registering could carry only one language and
-## the rest would be stranded on the device.
-func reset_guest_progress() -> void:
-	if not is_guest():
-		Log.error("UserDataManager: ResetGuestProgress: only a guest is reset locally")
-		return
-	if student:
-		student = ""
-	var folder: String = get_teacher_folder()
-	# The saves live in one folder per device; teacher_settings.tres beside them is
-	# the students and their codes, which stay.
-	for device: String in DirAccess.get_directories_at(folder):
-		Utils.delete_directory_recursive(folder.path_join(device))
-	teacher_settings.last_modified = Time.get_datetime_string_from_system(true)
-	save_teacher_settings()
-	Log.warn("UserDataManager: Guest progress erased for every student")
-
-
 ## The device to sign in on, when the account has exactly one; 0 otherwise, which
 ## sends the device through device selection first.
 static func _only_device_of(settings: TeacherSettings) -> int:
@@ -868,14 +866,85 @@ func set_language(language: String, server_validated: bool = false) -> void:
 		teacher_settings.language = language
 		if server_validated:
 			teacher_settings.server_language_validated = true
+	apply_account_language()
 
 
+## The account's language when one is signed in, the device's otherwise. It is the
+## interface's language and the default pack; it is not the pack a child plays in,
+## which is their own (TeacherSettings.get_student_locale).
 func get_language() -> String:
 	if teacher_settings and teacher_settings.language:
 		return teacher_settings.language
 	elif _device_settings and _device_settings.language:
 		return _device_settings.language
 	return OS.get_locale()
+
+
+## Puts the interface in the account's language, or the device's when nobody is
+## signed in, and opens that language's pack unless a child is playing in their own.
+##
+## The one place the interface locale is set: it follows the educator, never the pack
+## of the child holding the tablet.
+func apply_account_language() -> void:
+	var language: String = get_language()
+	TranslationServer.set_locale(language)
+	if not student:
+		open_pack(language)
+
+
+## Gives `student_code` the language `locale`, and saves it. Every language the
+## student has played in keeps its saves, so going back to one finds them where they
+## left it. False when the student or the language is unknown.
+func set_student_language(student_code: int, locale: String) -> bool:
+	if not teacher_settings or not teacher_settings.set_student_locale(student_code, locale):
+		return false
+	save_teacher_settings()
+	Log.info("UserDataManager: Student %d now plays in %s" % [student_code, locale])
+	return true
+
+
+## Changes the account's own language, and moves the students who played in the old
+## one to it. Nothing local is erased: every language keeps its saves, on this device.
+##
+## TODO(next-version sync): this moves the students because the server still keeps a
+## single language per account, and /reset_language -- which the settings call first
+## for a registered account -- empties the progress it holds. Once the server keeps
+## data per student and per language, the account's language only sets the default
+## for new students, and moving the others becomes an offer.
+func change_account_language(new_language: String, server_validated: bool = false) -> void:
+	var old_language: String = get_language()
+	if teacher_settings:
+		var moved: int = teacher_settings.move_students_with_language(old_language, new_language)
+		Log.info("UserDataManager: %d students move from %s to %s with the account" % [moved, old_language, new_language])
+		# Applied even when the server had already confirmed a language: this one replaces it.
+		teacher_settings.server_language_validated = false
+	set_language(new_language, server_validated)
+	save_all()
+
+
+## Opens the pack of `locale`, unless it is already the open one.
+func open_pack(locale: String) -> void:
+	if locale.is_empty():
+		return
+	if Database.language == locale and Database.is_open:
+		return
+	Log.trace("UserDataManager: Opening the %s pack" % locale)
+	Database.language = locale
+
+
+## The language `code` plays in, the account's when the account does not know them.
+func _locale_of_student(code: String) -> String:
+	var locale: String = ""
+	if teacher_settings and code.is_valid_int():
+		locale = teacher_settings.get_student_locale(int(code))
+	return locale if not locale.is_empty() else get_language()
+
+
+## Whether the pack of `locale` is on this device.
+static func is_pack_installed(locale: String) -> bool:
+	if locale.is_empty():
+		return false
+	return FileAccess.file_exists(Database.BASE_PATH.path_join(locale).path_join("language.db"))
 
 
 func set_language_version(language: String, version: Dictionary) -> void:
@@ -1077,11 +1146,34 @@ func get_number_of_students() -> int:
 
 #region Student settings
 
-func get_student_folder(student_code: int = 0) -> String:
-	if student_code == 0:
-		return _device_settings.get_folder_path().path_join(student)
-	else:
-		return _device_settings.get_folder_path().path_join(str(student_code))
+## The folder of the student who is playing, in the language they play in.
+func get_student_folder() -> String:
+	return _device_settings.get_folder_path(student_locale).path_join(student)
+
+
+## Where `student_code` keeps their saves in `locale` on `device`. Each language has
+## its own folder, so a student who changes language keeps the saves of every one.
+func get_student_dir(device: int, student_code: int, locale: String) -> String:
+	return "user://".path_join(_device_settings.teacher).path_join(str(device)) \
+			.path_join(locale).path_join(str(student_code))
+
+
+## The path of `file_name` in the saves of `student_code` in `locale`, on `device`,
+## or on whichever device the account puts them when `device` is 0. "" when the
+## student cannot be found.
+func _student_file_path(file_name: String, device: int, student_code: int, locale: String) -> String:
+	if locale.is_empty():
+		Log.error("UserDataManager: No language given for the saves of student %d" % student_code)
+		return ""
+	if device == 0 and teacher_settings:
+		device = teacher_settings.get_student_device(student_code)
+	if device > 0:
+		return get_student_dir(device, student_code, locale).path_join(file_name)
+	var found: String = find_student_dir(student_code, locale)
+	if found.is_empty():
+		Log.warn("UserDataManager: No folder found for student %d in %s" % [student_code, locale])
+		return ""
+	return found.path_join(file_name)
 
 
 func delete_student(student_code: int) -> void:
@@ -1091,27 +1183,28 @@ func delete_student(student_code: int) -> void:
 
 #region Student progression
 
-func get_student_progression_path(device: int = 0, student_code: int = 0) -> String:
-	if student_code == 0:
-		return get_student_folder().path_join("progression.tres")
-	elif device == 0 and student_code != 0:
-		return find_student_dir(student_code).path_join("progression.tres")
-	else:
-		var student_path: String ="user://".path_join(_device_settings.teacher).path_join(str(device)).path_join(_device_settings.language).path_join(str(student_code))
-		var remediation_path: String = student_path.path_join("progression.tres")
-		return remediation_path
+## Where `student_code` keeps their progression in `locale`; see _student_file_path.
+func get_student_progression_path(device: int, student_code: int, locale: String) -> String:
+	return _student_file_path("progression.tres", device, student_code, locale)
+
+
+func _get_current_student_progression_path() -> String:
+	return get_student_folder().path_join("progression.tres")
 
 
 func _load_student_progression() -> void:
-	var progression_path: String = get_student_progression_path()
+	var progression_path: String = _get_current_student_progression_path()
 	Log.trace("UserDataManager: Loading student progression from " + ProjectSettings.globalize_path(progression_path))
 	if FileAccess.file_exists(progression_path):
 		student_progression = safe_load_and_fix_resource(progression_path,
 			["res://resources/user/user_progression.gd", "UserProgression"],
 			["res://resources/user/student_progression.gd", "StudentProgression"])
 	
+	if student_progression and student_progression.locale.is_empty():
+		# Saved before progressions knew their language: it is this folder's.
+		student_progression.locale = student_locale
 	if not student_progression:
-		student_progression = StudentProgression.new()
+		student_progression = StudentProgression.new(student_locale)
 		DirAccess.make_dir_recursive_absolute(get_student_folder())
 		_save_student_progression()
 		Log.info("UserDataManager: Created new student progression at " + ProjectSettings.globalize_path(progression_path))
@@ -1123,7 +1216,7 @@ func _load_student_progression() -> void:
 
 
 func _save_student_progression() -> void:
-	var progression_path: String = get_student_progression_path()
+	var progression_path: String = _get_current_student_progression_path()
 	Log.trace("UserDataManager: Saving student progression in " + ProjectSettings.globalize_path(progression_path))
 	var error: Error = ResourceSaver.save(student_progression, progression_path)
 	if error != OK:
@@ -1136,18 +1229,25 @@ func _on_user_progression_changed() -> void:
 	_save_student_progression()
 
 
-func get_student_progression_for_code(device: int, code: int) -> StudentProgression:
+## The progression of `code` in `locale`, created empty when they have none in it yet.
+func get_student_progression_for_code(device: int, code: int, locale: String) -> StudentProgression:
+	if locale.is_empty():
+		Log.error("UserDataManager: No language given for the progression of student %d" % code)
+		return null
 	if device == 0:
-		var device_path: String = find_device_dir_for_student(code)
-		var device_name: String = device_path.get_file()
-		if device_name.is_valid_int():
-			device = int(device_name)
-		else:
-			return null
+		if teacher_settings:
+			device = teacher_settings.get_student_device(code)
+		if device <= 0:
+			var device_path: String = find_device_dir_for_student(code)
+			var device_name: String = device_path.get_file()
+			if device_name.is_valid_int():
+				device = int(device_name)
+			else:
+				return null
 	if not teacher_settings or not teacher_settings.students.has(device):
 		return
 	
-	var student_path: String ="user://".path_join(_device_settings.teacher).path_join(str(device)).path_join(_device_settings.language).path_join(str(code))
+	var student_path: String = get_student_dir(device, code, locale)
 	var progression_path: String = student_path.path_join("progression.tres")
 	
 	var progression: StudentProgression
@@ -1156,10 +1256,12 @@ func get_student_progression_for_code(device: int, code: int) -> StudentProgress
 		progression = safe_load_and_fix_resource(progression_path,
 				["res://resources/user/user_progression.gd", "UserProgression"],
 				["res://resources/user/student_progression.gd", "StudentProgression"])
+		if progression and progression.locale.is_empty():
+			progression.locale = locale
 
 	else:
 		Log.info("UserDataManager: Creating student progression for device %s code %s at %s" % [str(device), str(code), ProjectSettings.globalize_path(progression_path)])
-		progression = StudentProgression.new()
+		progression = StudentProgression.new(locale)
 		progression.last_modified = ""
 		DirAccess.make_dir_recursive_absolute(student_path)
 		ResourceSaver.save(progression, progression_path)
@@ -1167,8 +1269,11 @@ func get_student_progression_for_code(device: int, code: int) -> StudentProgress
 	return progression
 
 
-func save_student_progression_for_code(device: int, code: int, progression: StudentProgression) -> void:
-	var progression_path: String = "user://".path_join(_device_settings.teacher).path_join(str(device)).path_join(_device_settings.language).path_join(str(code)).path_join("progression.tres")
+func save_student_progression_for_code(device: int, code: int, locale: String, progression: StudentProgression) -> void:
+	if locale.is_empty():
+		Log.error("UserDataManager: No language given to save the progression of student %d" % code)
+		return
+	var progression_path: String = get_student_dir(device, code, locale).path_join("progression.tres")
 	Log.trace("UserDataManager: Saving progression for device %s code %s in %s" % [str(device), str(code), ProjectSettings.globalize_path(progression_path)])
 	var error: Error = ResourceSaver.save(progression, progression_path)
 	if error != OK:
@@ -1177,8 +1282,16 @@ func save_student_progression_for_code(device: int, code: int, progression: Stud
 		Log.trace("UserDataManager: Saved progression for device %s code %s" % [str(device), str(code)])
 
 
-func set_student_progression_data(student_code: int, version: String, new_data: Dictionary[int, Dictionary], updated_at: String, highest_boss_defeated: int = -1) -> void:
+## Stores the progression the server sent for `student_code` in `locale`.
+##
+## Refused unless `locale`'s pack is the open one: the lessons received are checked
+## against it, and another language's lesson count would prune them for nothing.
+## The file is left alone then, so the next synchronization pulls it again.
+func set_student_progression_data(student_code: int, locale: String, version: String, new_data: Dictionary[int, Dictionary], updated_at: String, highest_boss_defeated: int = -1) -> void:
 	Log.trace("UserDataManager: Setting student progression data for code %s version %s" % [str(student_code), version])
+	if locale.is_empty() or locale != Database.language:
+		Log.warn("UserDataManager: Not saving the %s progression of code %s while the %s pack is open" % [locale, str(student_code), Database.language])
+		return
 	var lessons_in_pack: int = Database.get_lessons_count()
 	if lessons_in_pack <= 0:
 		# Without the lesson count nothing can be validated, and saving would
@@ -1186,9 +1299,9 @@ func set_student_progression_data(student_code: int, version: String, new_data: 
 		# alone so the next synchronization pulls the server copy again.
 		Log.error("UserDataManager: Refusing to save progression for code %s: the lesson database is unavailable" % str(student_code))
 		return
-	var current_data: StudentProgression = get_student_progression_for_code(0, student_code)
+	var current_data: StudentProgression = get_student_progression_for_code(0, student_code, locale)
 	if current_data == null:
-		current_data = StudentProgression.new()
+		current_data = StudentProgression.new(locale)
 	current_data.version = version
 	current_data.unlocks = new_data
 	# Assigning `unlocks` runs ensure_data_integrity(). Dropping lessons beyond
@@ -1206,7 +1319,7 @@ func set_student_progression_data(student_code: int, version: String, new_data: 
 	if highest_boss_defeated >= 0:
 		current_data.highest_boss_defeated = highest_boss_defeated
 	current_data.last_modified = updated_at
-	var err: Error = ResourceSaver.save(current_data, get_student_progression_path(0, student_code))
+	var err: Error = ResourceSaver.save(current_data, get_student_progression_path(0, student_code, locale))
 	if err != OK:
 		Log.error("UserDataManager: Error while saving student progression: %s" % error_string(err))
 	else:
@@ -1223,15 +1336,10 @@ func add_level_time(lesson_number: int, game_number: int, time_spent: int) -> vo
 
 #region Student remediation
 
-func _get_student_remediation_path(device: int = 0, student_code: int = 0) -> String:
+func _get_student_remediation_path(device: int = 0, student_code: int = 0, locale: String = "") -> String:
 	if student_code == 0:
 		return get_student_folder().path_join("remediation.tres")
-	elif device == 0 and student_code != 0:
-		return find_student_dir(student_code).path_join("remediation.tres")
-	else:
-		var student_path: String ="user://".path_join(_device_settings.teacher).path_join(str(device)).path_join(_device_settings.language).path_join(str(student_code))
-		var remediation_path: String = student_path.path_join("remediation.tres")
-		return remediation_path
+	return _student_file_path("remediation.tres", device, student_code, locale)
 
 
 func _load_student_remediation() -> void:
@@ -1250,9 +1358,9 @@ func _load_student_remediation() -> void:
 	_student_remediation.score_changed.connect(_save_student_remediation)
 
 
-func get_student_remediation_data(student_code: int) -> UserRemediation:
-	var remediation_data_path: String = _get_student_remediation_path(0, student_code)
-	if FileAccess.file_exists(remediation_data_path):
+func get_student_remediation_data(student_code: int, locale: String) -> UserRemediation:
+	var remediation_data_path: String = _get_student_remediation_path(0, student_code, locale)
+	if not remediation_data_path.is_empty() and FileAccess.file_exists(remediation_data_path):
 		var student_remediation: UserRemediation
 		student_remediation = load(remediation_data_path)
 		return student_remediation
@@ -1260,8 +1368,11 @@ func get_student_remediation_data(student_code: int) -> UserRemediation:
 	return null
 
 
-func set_student_remediation_gp_data(student_code: int, new_scores: Dictionary[int, int], updated_at: String) -> void:
-	var remediation_data_path: String = _get_student_remediation_path(0, student_code)
+func set_student_remediation_gp_data(student_code: int, locale: String, new_scores: Dictionary[int, int], updated_at: String) -> void:
+	var remediation_data_path: String = _get_student_remediation_path(0, student_code, locale)
+	if remediation_data_path.is_empty():
+		return
+	DirAccess.make_dir_recursive_absolute(remediation_data_path.get_base_dir())
 	var student_remediation: UserRemediation
 	if FileAccess.file_exists(remediation_data_path):
 		student_remediation = load(remediation_data_path)
@@ -1274,8 +1385,11 @@ func set_student_remediation_gp_data(student_code: int, new_scores: Dictionary[i
 		Log.error("UserDataManager: Failed to save remediation GP data to %s. Error: %s" % [remediation_data_path, error_string(error)])
 
 
-func set_student_remediation_syllables_data(student_code: int, new_scores: Dictionary[int, int], updated_at: String) -> void:
-	var remediation_data_path: String = _get_student_remediation_path(0, student_code)
+func set_student_remediation_syllables_data(student_code: int, locale: String, new_scores: Dictionary[int, int], updated_at: String) -> void:
+	var remediation_data_path: String = _get_student_remediation_path(0, student_code, locale)
+	if remediation_data_path.is_empty():
+		return
+	DirAccess.make_dir_recursive_absolute(remediation_data_path.get_base_dir())
 	var student_remediation: UserRemediation
 	if FileAccess.file_exists(remediation_data_path):
 		student_remediation = load(remediation_data_path)
@@ -1288,8 +1402,11 @@ func set_student_remediation_syllables_data(student_code: int, new_scores: Dicti
 		Log.error("UserDataManager: Failed to save remediation syllables data to %s. Error: %s" % [remediation_data_path, error_string(error)])
 
 
-func set_student_remediation_words_data(student_code: int, new_scores: Dictionary[int, int], updated_at: String) -> void:
-	var remediation_data_path: String = _get_student_remediation_path(0, student_code)
+func set_student_remediation_words_data(student_code: int, locale: String, new_scores: Dictionary[int, int], updated_at: String) -> void:
+	var remediation_data_path: String = _get_student_remediation_path(0, student_code, locale)
+	if remediation_data_path.is_empty():
+		return
+	DirAccess.make_dir_recursive_absolute(remediation_data_path.get_base_dir())
 	var student_remediation: UserRemediation
 	if FileAccess.file_exists(remediation_data_path):
 		student_remediation = load(remediation_data_path)
@@ -1345,15 +1462,10 @@ func update_remediation_words_scores(remediation_words_scores: Dictionary) -> vo
 
 #region Student Confusion Matrix
 
-func _get_student_confusion_matrix_path(device: int = 0, student_code: int = 0) -> String:
+func _get_student_confusion_matrix_path(device: int = 0, student_code: int = 0, locale: String = "") -> String:
 	if student_code == 0:
 		return get_student_folder().path_join("confusion_matrix.tres")
-	elif device == 0 and student_code != 0:
-		return find_student_dir(student_code).path_join("confusion_matrix.tres")
-	else:
-		var student_path: String ="user://".path_join(_device_settings.teacher).path_join(str(device)).path_join(_device_settings.language).path_join(str(student_code))
-		var confusion_matrix_path: String = student_path.path_join("confusion_matrix.tres")
-		return confusion_matrix_path
+	return _student_file_path("confusion_matrix.tres", device, student_code, locale)
 
 
 func _load_student_confusion_matrix() -> void:
@@ -1372,9 +1484,9 @@ func _load_student_confusion_matrix() -> void:
 	_student_confusion_matrix.score_changed.connect(_save_student_confusion_matrix)
 
 
-func get_student_confusion_matrix_data(student_code: int) -> UserConfusionMatrix:
-	var confusion_matrix_data_path: String = _get_student_confusion_matrix_path(0, student_code)
-	if FileAccess.file_exists(confusion_matrix_data_path):
+func get_student_confusion_matrix_data(student_code: int, locale: String) -> UserConfusionMatrix:
+	var confusion_matrix_data_path: String = _get_student_confusion_matrix_path(0, student_code, locale)
+	if not confusion_matrix_data_path.is_empty() and FileAccess.file_exists(confusion_matrix_data_path):
 		var student_confusion_matrix: UserConfusionMatrix
 		student_confusion_matrix = load(confusion_matrix_data_path)
 		return student_confusion_matrix
@@ -1382,8 +1494,11 @@ func get_student_confusion_matrix_data(student_code: int) -> UserConfusionMatrix
 	return null
 
 
-func set_student_confusion_matrix_gp_data(student_code: int, new_scores: Dictionary[int, PackedInt32Array], updated_at: String) -> void:
-	var confusion_matrix_data_path: String = _get_student_confusion_matrix_path(0, student_code)
+func set_student_confusion_matrix_gp_data(student_code: int, locale: String, new_scores: Dictionary[int, PackedInt32Array], updated_at: String) -> void:
+	var confusion_matrix_data_path: String = _get_student_confusion_matrix_path(0, student_code, locale)
+	if confusion_matrix_data_path.is_empty():
+		return
+	DirAccess.make_dir_recursive_absolute(confusion_matrix_data_path.get_base_dir())
 	var student_confusion_matrix: UserConfusionMatrix
 	if FileAccess.file_exists(confusion_matrix_data_path):
 		student_confusion_matrix = load(confusion_matrix_data_path)
@@ -1423,15 +1538,10 @@ func update_confusion_matrix_gp_scores(confusion_matrix_gp_scores: Dictionary) -
 
 #region Student Boss Data
 
-func _get_student_boss_data_path(device: int = 0, student_code: int = 0) -> String:
+func _get_student_boss_data_path(device: int = 0, student_code: int = 0, locale: String = "") -> String:
 	if student_code == 0:
 		return get_student_folder().path_join("boss.tres")
-	elif device == 0 and student_code != 0:
-		return find_student_dir(student_code).path_join("boss.tres")
-	else:
-		var student_path: String ="user://".path_join(_device_settings.teacher).path_join(str(device)).path_join(_device_settings.language).path_join(str(student_code))
-		var boss_path: String = student_path.path_join("boss.tres")
-		return boss_path
+	return _student_file_path("boss.tres", device, student_code, locale)
 
 
 func _load_student_boss_data() -> void:
@@ -1460,9 +1570,9 @@ func _save_student_boss_data() -> void:
 		Log.trace("UserDataManager: Student boss data saved successfully at " + ProjectSettings.globalize_path(boss_path))
 
 
-func get_student_boss_data(student_code: int) -> UserBossData:
-	var boss_data_path: String = _get_student_boss_data_path(0, student_code)
-	if FileAccess.file_exists(boss_data_path):
+func get_student_boss_data(student_code: int, locale: String) -> UserBossData:
+	var boss_data_path: String = _get_student_boss_data_path(0, student_code, locale)
+	if not boss_data_path.is_empty() and FileAccess.file_exists(boss_data_path):
 		var student_boss_data: UserBossData
 		student_boss_data = load(boss_data_path)
 		return student_boss_data
@@ -1590,76 +1700,92 @@ func is_speech_played(speech: String) -> bool:
 
 #region utils
 
+## Moves the saves of `student_code` from one device's folder to another's, in every
+## language they have saves in.
 func move_user_device_folder(old_device: String, new_device: String, student_code: int) -> void:
 	var parent_dir_path: String = "user://".path_join(_device_settings.teacher)
 	var parent_dir: DirAccess = DirAccess.open(parent_dir_path)
-	var old_child_dir: String = old_device.path_join(_device_settings.language).path_join(str(student_code))
-	var new_child_dir: String = new_device.path_join(_device_settings.language).path_join(str(student_code))
-	var new_parent_dir: String = new_child_dir.get_base_dir()
-	if not parent_dir.dir_exists(new_parent_dir):
-		var err: Error = parent_dir.make_dir_recursive(new_parent_dir)
-		if err != OK:
-			Log.error("UserDataManager: Cannot create parent folder: %s" % error_string(err))
-			return
-	if parent_dir.dir_exists(str(old_child_dir)):
+	if not parent_dir:
+		Log.error("UserDataManager: Cannot open %s to move a student's folder" % parent_dir_path)
+		return
+	var moved: int = 0
+	var old_device_path: String = parent_dir_path.path_join(old_device)
+	for locale: String in DirAccess.get_directories_at(old_device_path):
+		var old_child_dir: String = old_device.path_join(locale).path_join(str(student_code))
+		if not parent_dir.dir_exists(old_child_dir):
+			continue
+		var new_child_dir: String = new_device.path_join(locale).path_join(str(student_code))
+		var new_parent_dir: String = new_child_dir.get_base_dir()
+		if not parent_dir.dir_exists(new_parent_dir):
+			var make_error: Error = parent_dir.make_dir_recursive(new_parent_dir)
+			if make_error != OK:
+				Log.error("UserDataManager: Cannot create parent folder: %s" % error_string(make_error))
+				continue
 		var err: Error = parent_dir.rename(old_child_dir, new_child_dir)
 		if err != OK:
 			Log.error("UserDataManager: Error while renaming folder: %s" % error_string(err))
 		else:
+			moved += 1
 			Log.trace("UserDataManager: Student folder moved successfully to %s" % new_child_dir)
-	else:
-		Log.error("UserDataManager: The folder '%s' cannot be moved because it does no exists in %s." % [old_device, parent_dir_path])
+	if moved == 0:
+		Log.error("UserDataManager: No folder of student %d to move in device %s of %s." % [student_code, old_device, parent_dir_path])
 		return
 	save_teacher_settings()
 
 
-func find_student_dir(student_code: int) -> String:
-	return _scan_teacher_devices(func(_device_dir: String, lang_dir: String, sub_file: String) -> String:
+## The folder of `student_code` in `locale`, found on disk whichever device it is in.
+func find_student_dir(student_code: int, locale: String) -> String:
+	return _scan_teacher_devices([locale], func(_device_dir: String, lang_dir: String, sub_file: String) -> String:
 		if sub_file == str(student_code):
 			return lang_dir.path_join(sub_file)
 		return "")
 
 
+## The device folder `student_code` has saves in, in any language.
 func find_device_dir_for_student(student_code: int) -> String:
-	return _scan_teacher_devices(func(device_dir: String, _lang_dir: String, sub_file: String) -> String:
+	var teacher_path: String = "user://".path_join(_device_settings.teacher)
+	var locales: Array[String] = []
+	for device: String in DirAccess.get_directories_at(teacher_path):
+		for locale: String in DirAccess.get_directories_at(teacher_path.path_join(device)):
+			if not locales.has(locale):
+				locales.append(locale)
+	return _scan_teacher_devices(locales, func(device_dir: String, _lang_dir: String, sub_file: String) -> String:
 		if sub_file == str(student_code):
 			return device_dir
 		return "")
 
 
-func _scan_teacher_devices(match_callback: Callable) -> String:
+func _scan_teacher_devices(locales: Array[String], match_callback: Callable) -> String:
 	var teacher_path: String = "user://".path_join(_device_settings.teacher)
 	var dir: DirAccess = DirAccess.open(teacher_path)
 	if not dir:
 		Log.error("UserDataManager: Impossible to open teacher folder: %s" % teacher_path)
 		return ""
 
-	var language: String = _device_settings.language
-
 	dir.list_dir_begin()
 	var file_name: String = dir.get_next()
 	while file_name != "":
 		if dir.current_is_dir() and file_name.is_valid_int():
 			var device_dir: String = teacher_path.path_join(file_name)
-			var lang_dir: String = device_dir.path_join(language)
-
-			if DirAccess.dir_exists_absolute(lang_dir):
-				var lang_subdir: DirAccess = DirAccess.open(lang_dir)
-				if lang_subdir:
-					lang_subdir.list_dir_begin()
-					var sub_file: String = lang_subdir.get_next()
-					while sub_file != "":
-						if lang_subdir.current_is_dir():
-							var result: Variant = match_callback.call(device_dir, lang_dir, sub_file)
-							if result != "":
-								return result
-						sub_file = lang_subdir.get_next()
-					lang_subdir.list_dir_end()
-			else:
-				Log.warn("UserDataManager: Device folder %s has no language sub-folder" % device_dir)    
+			for language: String in locales:
+				var result: String = _scan_language_dir(device_dir, language, match_callback)
+				if result != "":
+					dir.list_dir_end()
+					return result
 
 		file_name = dir.get_next()
 	dir.list_dir_end()
+	return ""
+
+
+func _scan_language_dir(device_dir: String, language: String, match_callback: Callable) -> String:
+	var lang_dir: String = device_dir.path_join(language)
+	if not DirAccess.dir_exists_absolute(lang_dir):
+		return ""
+	for sub_file: String in DirAccess.get_directories_at(lang_dir):
+		var result: Variant = match_callback.call(device_dir, lang_dir, sub_file)
+		if result != "":
+			return result
 	return ""
 
 

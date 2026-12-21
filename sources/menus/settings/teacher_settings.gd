@@ -15,6 +15,8 @@ const LOGIN_MENU_PATH: String = "res://sources/menus/login/login.tscn"
 const SPLASH_SCREEN_PATH: String = "res://sources/menus/splash_screen/splash_screen.tscn"
 const REGISTER_SCENE_PATH: String = "res://sources/menus/register/register.tscn"
 const DEVICE_SELECTION_SCENE_PATH: String = "res://sources/menus/device_selection/device_selection.tscn"
+const SETTINGS_SCENE_PATH: String = "res://sources/menus/settings/teacher_settings.tscn"
+const PACKAGE_LOADER_SCENE_PATH: String = "res://sources/menus/language_selection/package_downloader.tscn"
 const STUDENT_PANEL_SCENE: PackedScene = preload("res://sources/menus/settings/student_panel.tscn")
 ## The tick that fills the light-graphics box in. A path rather than a preload, for
 ## the same reason the box itself exists: nothing on this screen should carry
@@ -41,6 +43,8 @@ var code_sheet_saver: CodeSheetSaver
 @onready var delete_popup: ConfirmPopup = %DeletePopup
 @onready var change_language_popup: ChangeLanguagePopup = %ChangeLanguagePopup
 @onready var change_language_error_popup: ConfirmPopup = %ChangeLanguageErrorPopup
+## Picks the language of the student open in the progression panel.
+@onready var student_language_popup: ChangeLanguagePopup = %StudentLanguagePopup
 @onready var loading_popup: LoadingPopup = %LoadingPopup
 @onready var account_type_option_button: OptionButton = %AccountTypeOptionButton
 @onready var education_method_option_button: OptionButton = %EducationMethodOptionButton
@@ -420,45 +424,92 @@ func _on_change_language_popup_accepted(new_language: String) -> void:
 	Log.warn("SettingsTeacherSettings: Change language from %s to %s" % [current_language, new_language])
 
 	if UserDataManager.is_guest():
-		# Nothing is erased until the new language's pack is in reach: installed, or
+		# Nothing changes until the new language's pack is in reach: installed, or
 		# offered by the server. An account's change is gated the same way, by needing
-		# the server to reset it; without this a guest offline would lose its progress
-		# and then land on a pack it cannot download, on every launch.
-		if not await _guest_can_reach_pack(new_language):
+		# the server to accept it; without this a guest offline would land on a pack it
+		# cannot download, on every launch.
+		if not await _can_reach_pack(new_language):
 			Log.warn("SettingsTeacherSettings: No %s pack in reach; the guest's language is unchanged" % new_language)
 			change_language_error_popup.show()
 			return
-		# What the server does for an account, done here: every student's progress
-		# goes, the students and their codes stay -- as the popup has just warned. The
-		# splash then takes the guest through the new language's pack.
-		UserDataManager.reset_guest_progress()
-		UserDataManager.set_language(new_language)
-		UserDataManager.save_all()
+		# The students move to the new language and every language keeps its saves on
+		# this device. The splash then takes the guest through the new pack.
+		UserDataManager.change_account_language(new_language)
 		get_tree().change_scene_to_file(SPLASH_SCREEN_PATH)
 		return
 
+	# TODO(next-version sync): the server still holds one language per account, and
+	# /reset_language empties the progress it keeps for every student. Until it keeps
+	# data per student and per language, this is still the call to make: the old
+	# /set_language would leave the old language's progress on the server, and the
+	# synchronization would then read it against the new pack. Once the server is
+	# per language, call /set_language instead, and leave the students where they are
+	# unless the educator asks to move them.
 	var res: Dictionary = await ServerManager.reset_language(new_language)
 	if res.code != 200:
 		Log.error("SettingsTeacherSettings: Reset language request failed. Error code %d" % res.code)
 		change_language_error_popup.show()
 		return
 
-	# Server confirmed: wipe all local teacher data, apply new language, and restart from splash.
-	UserDataManager.delete_teacher_data()
-	if UserDataManager.teacher_settings:
-		UserDataManager.teacher_settings.server_language_validated = false
-	UserDataManager.set_language(new_language, true)
-	UserDataManager.logout()
+	# Server confirmed. Nothing local is deleted any more: the students move to the new
+	# language, every language keeps its saves on this device, and going back to one
+	# finds them. The splash revalidates the language and installs the new pack.
+	UserDataManager.change_account_language(new_language, true)
 	get_tree().change_scene_to_file(SPLASH_SCREEN_PATH)
 
 
 ## Whether the pack for `language` is installed, or the server will hand it over.
-func _guest_can_reach_pack(language: String) -> bool:
+func _can_reach_pack(language: String) -> bool:
 	if DirAccess.dir_exists_absolute(PackageDownloader.USER_LANGUAGE_RESOURCES_PATH.path_join(language)):
 		return true
 	var res: Dictionary = await ServerManager.get_language_pack_url(language)
 	return res.code == 200
 
+
+#region A student's language
+
+func _on_lesson_unlocks_language_change_requested(code: int) -> void:
+	if not UserDataManager.teacher_settings:
+		return
+	student_language_popup.show_for_current_language(
+			UserDataManager.teacher_settings.get_student_locale(code))
+
+
+## Puts the student open in the progression panel on `new_language`.
+##
+## Nothing of theirs is erased: each language keeps its own progression, and going
+## back to one finds the student where they left it. A pack that is not on this
+## device yet is fetched first, and the screen comes back here afterwards.
+func _on_student_language_popup_accepted(new_language: String) -> void:
+	var code: int = int(lesson_unlocks.student)
+	if not new_language or not UserDataManager.teacher_settings:
+		return
+	if new_language == UserDataManager.teacher_settings.get_student_locale(code):
+		return
+	var installed: bool = UserDataManagerClass.is_pack_installed(new_language)
+	if not installed and not await _can_reach_pack(new_language):
+		# A student put on a pack nobody can fetch could not play at all.
+		Log.warn("SettingsTeacherSettings: No %s pack in reach; student %d keeps their language" % [new_language, code])
+		change_language_error_popup.show()
+		return
+	if not is_inside_tree():
+		return
+	# Saved before anything else, so the panel reloads the student in their new
+	# language. Local for now: the server has no language per student yet.
+	# TODO(next-version sync): send it to the server with the student's data.
+	if not UserDataManager.set_student_language(code, new_language):
+		change_language_error_popup.show()
+		return
+	if installed:
+		lesson_unlocks.student = code
+		return
+	Log.info("SettingsTeacherSettings: Fetching the %s pack for student %d" % [new_language, code])
+	PackageDownloader.required_language = new_language
+	PackageDownloader.return_scene = SETTINGS_SCENE_PATH
+	await OpeningCurtain.close()
+	get_tree().change_scene_to_file(PACKAGE_LOADER_SCENE_PATH)
+
+#endregion
 
 func _on_student_pressed(code: int) -> void:
 	lesson_unlocks.student = code
@@ -502,9 +553,10 @@ func get_student_count() -> int:
 ## Adding a device adds its first student, so both ways in end up here and both
 ## can run into the same ceiling.
 func _report_add_student_failure(res: Dictionary) -> void:
-	Log.error("SettingsTeacherSettings: Request to add student failed. Error code %s, body %s"
-		% [str(res.code), str(res.body)])
 	var body: Dictionary = res.body as Dictionary if res.body is Dictionary else {}
+	# The server's error text only: the body can echo the student back, name included.
+	Log.error("SettingsTeacherSettings: Request to add student failed. Error code %s, error %s"
+		% [str(res.code), str(body.get("error", body.get("message", "")))])
 
 	if body.get("error", "") == STUDENT_LIMIT_ERROR:
 		_report_student_limit()

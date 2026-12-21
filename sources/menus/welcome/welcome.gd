@@ -162,7 +162,7 @@ func _on_next_pressed() -> void:
 
 	_set_request_in_flight(true)
 	next_button.disabled = true
-	Log.info("Welcome: Sending login request for %s" % email_field.text)
+	Log.info("Welcome: Sending login request for %s" % Log.mask_email(email_field.text))
 	var response: Dictionary = await ServerManager.login(email_field.text, password_field.text)
 	if response.code != 200:
 		Log.info("Welcome: Login failed with code %d" % response.code)
@@ -372,7 +372,7 @@ func _on_reset_password_pressed() -> void:
 		Log.trace("Welcome: Ignoring a reset while a request is already in flight")
 		return
 
-	Log.info("Welcome: Password reset requested for %s" % email_field.text)
+	Log.info("Welcome: Password reset requested for %s" % Log.mask_email(email_field.text))
 	_set_request_in_flight(true)
 	reset_password_button.disabled = true
 	var response: Dictionary = await ServerManager.reset_password(email_field.text)
