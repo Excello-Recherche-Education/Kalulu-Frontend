@@ -414,7 +414,7 @@ func check_email(email: String) -> Dictionary:
 func register(data: Dictionary) -> Dictionary:
 	loading_rect.show()
 	if data.has("email"):
-		Log.info("ServerManager: Registration request initiated for email %s" % str(data.email))
+		Log.info("ServerManager: Registration request initiated for %s" % Log.mask_email(str(data.email)))
 	else:
 		Log.error("ServerManager: Registration request cancelled: email not provided")
 		reset_result()
@@ -425,13 +425,13 @@ func register(data: Dictionary) -> Dictionary:
 
 func login(mail: String, password: String) -> Dictionary:
 	loading_rect.show()
-	Log.info("ServerManager: Login request initiated for email %s" % mail)
+	Log.info("ServerManager: Login request initiated for %s" % Log.mask_email(mail))
 	await _post_json_request("login", {"mail": mail, "password": password})
 	return _response()
 
 
 func reset_password(mail: String) -> Dictionary:
-	Log.info("ServerManager: Password reset requested for email %s" % mail)
+	Log.info("ServerManager: Password reset requested for %s" % Log.mask_email(mail))
 	await _post_json_request("forgot", {"email": mail})
 	return _response()
 
@@ -862,9 +862,7 @@ func _create_uri_with_parameters(uri: String, params: Dictionary) -> String:
 		query_parts.append("%s=%s" % [encoded_key, encoded_value])
 
 	var full_uri: String = uri + "?" + "&".join(query_parts)
-	if not params.has("password"):
-		Log.trace("ServerManager: Encoded URI = %s" % full_uri)
-	else:
+	if params.has("password"):
 		Log.warn("ServerManager: A password should probably not be sent as URI parameter")
 	return full_uri
 
@@ -876,8 +874,44 @@ func _create_request_headers(content_type_json: bool = false) -> PackedStringArr
 		headers.append("Authorization: Bearer " + teacher_settings.token)
 	if content_type_json:
 		headers.append("Content-Type: application/json")
-	Log.trace("ServerManager: Create Header: " + str(headers))
+	Log.trace("ServerManager: Create Header: " + describe_headers(headers))
 	return headers
+
+
+## The header names only: the Authorization header carries the account's token.
+static func describe_headers(headers: PackedStringArray) -> String:
+	var names: PackedStringArray = []
+	for header: String in headers:
+		names.append(header.get_slice(":", 0).strip_edges())
+	return "[%s]" % ", ".join(names)
+
+
+## The keys of a request's parameters, never their values: requests carry emails,
+## passwords, children's names and ages.
+static func describe_keys(data: Dictionary) -> String:
+	var keys: PackedStringArray = []
+	for key: Variant in data.keys():
+		keys.append(str(key))
+	return "[%s]" % ", ".join(keys)
+
+
+## What a response body may say in the log: its size and shape, and for an error
+## the server's own "error" / "message" text. Never the body itself, which holds
+## the account's email and token, and every student's name.
+static func describe_body(str_body: String, result: Variant) -> String:
+	var description: String = "%d bytes" % str_body.to_utf8_buffer().size()
+	if result is Dictionary:
+		var dictionary: Dictionary = result as Dictionary
+		description += ", keys %s" % describe_keys(dictionary)
+		for field: String in ["error", "message"]:
+			var value: Variant = dictionary.get(field)
+			if value is String:
+				description += ", %s = \"%s\"" % [field, (value as String).left(200)]
+	elif result is Array:
+		description += ", array of %d" % (result as Array).size()
+	else:
+		description += ", not JSON"
+	return description
 
 
 func _response() -> Dictionary:
@@ -894,16 +928,13 @@ func _get_request(uri: String, params: Dictionary) -> void:
 	if _refused_for_guest(uri):
 		return
 	var headers: PackedStringArray = _create_request_headers()
-	if params.has("password"):
-		Log.trace("ServerManager: Sending GET request.\n    URI = %s\n    Parameters not logged because it contains a password." % uri)
-	else:
-		Log.trace("ServerManager: Sending GET request.\n    URI = %s\n    Parameters = %s" % [uri, params])
+	Log.trace("ServerManager: Sending GET request.\n    URI = %s\n    Parameter keys = %s" % [uri, describe_keys(params)])
 	var req_url: String = _create_uri_with_parameters(environment_url + uri, params)
 	var request_error: Error = http_request.request(req_url, headers)
 	if request_error == OK:
 		await request_completed
 	else:
-		Log.error("ServerManager: Error sending GET request to %s. Error: %s" % [req_url, error_string(request_error)])
+		Log.error("ServerManager: Error sending GET request to %s. Error: %s" % [uri, error_string(request_error)])
 		code = 500
 		json = {message = "Internal Server Error"}
 
@@ -914,15 +945,12 @@ func _post_request(uri: String, params: Dictionary) -> void:
 		return
 	var url: String = _create_uri_with_parameters(environment_url + uri, params)
 	var headers: PackedStringArray = _create_request_headers()
-	if params.has("password"):
-		Log.trace("ServerManager: Sending POST request.\n    URI = %s\n    Parameters not logged because it contains a password." % uri)
-	else:
-		Log.trace("ServerManager: Sending POST request.\n    URI = %s\n    Parameters = %s" % [uri, params])
+	Log.trace("ServerManager: Sending POST request.\n    URI = %s\n    Parameter keys = %s" % [uri, describe_keys(params)])
 	var request_error: Error = http_request.request(url, headers, HTTPClient.METHOD_POST, "")
 	if request_error == OK:
 		await request_completed
 	else:
-		Log.error("ServerManager: Error sending POST request to %s. Error: %s" % [url, error_string(request_error)])
+		Log.error("ServerManager: Error sending POST request to %s. Error: %s" % [uri, error_string(request_error)])
 		code = 500
 		json = {message = "Internal Server Error"}
 
@@ -933,10 +961,7 @@ func _post_json_request(uri: String, data: Dictionary) -> void:
 		return
 	var req: String = environment_url + uri
 	var headers: PackedStringArray = _create_request_headers(true)
-	if data.has("password"):
-		Log.trace("ServerManager: Sending POST JSON request.\n    URI = %s\n    Data not logged because it contains a password." % uri)
-	else:
-		Log.trace("ServerManager: Sending POST JSON request.\n    URI = %s\n    Data = %s" % [uri, data])
+	Log.trace("ServerManager: Sending POST JSON request.\n    URI = %s\n    Data keys = %s" % [uri, describe_keys(data)])
 	var request_error: Error = http_request.request(req, headers, HTTPClient.METHOD_POST, JSON.stringify(data))
 	if request_error == OK:
 		await request_completed
@@ -952,12 +977,12 @@ func _delete_request(uri: String, params: Dictionary = {}) -> void:
 		return
 	var req: String = _create_uri_with_parameters(environment_url + uri, params)
 	var headers: PackedStringArray = _create_request_headers()
-	Log.trace("ServerManager: Sending DELETE request.\n    URI = %s\n    Parameters = %s" % [uri, params])
+	Log.trace("ServerManager: Sending DELETE request.\n    URI = %s\n    Parameter keys = %s" % [uri, describe_keys(params)])
 	var request_error: Error = http_request.request(req, headers, HTTPClient.METHOD_DELETE, "")
 	if request_error == OK:
 		await request_completed
 	else:
-		Log.error("ServerManager: Error sending DELETE request to %s. Error: %s" % [req, error_string(request_error)])
+		Log.error("ServerManager: Error sending DELETE request to %s. Error: %s" % [uri, error_string(request_error)])
 		code = 500
 		json = {message = "Internal Server Error"}
 
@@ -977,17 +1002,10 @@ func _on_http_request_request_completed(result_code: int, response_code: int, _h
 			var str_body: String = body.get_string_from_utf8()
 			var result: Variant = JSON.parse_string(str_body)
 			
-			if result is Dictionary or result is Array:
-				var pretty: String = JSON.stringify(result, "\t")
-				if code == 200:
-					Log.trace("ServerManager: Prettyfied Body received :\n%s" % pretty)
-				else:
-					Log.warn("ServerManager: Prettyfied Body received :\n%s" % pretty)
+			if code == 200:
+				Log.trace("ServerManager: Body received: %s" % describe_body(str_body, result))
 			else:
-				if code == 200:
-					Log.trace("ServerManager: Body received = %s" % str_body)
-				else:
-					Log.warn("ServerManager: Body received = %s" % str_body)
+				Log.warn("ServerManager: Body received: %s" % describe_body(str_body, result))
 			if result != null:
 				json = result
 			else:
