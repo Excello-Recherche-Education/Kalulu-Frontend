@@ -126,7 +126,22 @@ const ERROR_MESSAGES: Array[String] = [
 	"NO_LANGUAGE_PACK_SERVER_BUSY",
 ]
 
+## Where to go once every pack is checked, instead of the child's screens. Set by a
+## screen that sends a device here to install a pack and wants it back afterwards --
+## the settings, after an educator gives a student a language -- and cleared on use.
+static var return_scene: String = ""
+## A pack someone is waiting for -- a student who cannot log in without it. A failure
+## on it is reported like one on the account's own pack; on any other student's
+## pack it is only logged, so one language that will not update does not hold up a
+## device whose other packs are fine.
+static var required_language: String = ""
+
+## The pack being checked now.
 var language: String
+## The packs still to check after this one, in order.
+var languages_left: Array[String] = []
+## The pack the device opens on afterwards: the account's.
+var primary_language: String = ""
 var current_language_path: String
 var mutex: Mutex
 var thread: Thread
@@ -192,8 +207,13 @@ func _start() -> void:
 	if teacher_settings.server_language_validated:
 		language = teacher_settings.language
 		Log.trace("PackageDownloader: Using language from teacherSettings: %s" % language)
-	current_language_path = USER_LANGUAGE_RESOURCES_PATH.path_join(language)
-	current_language_version = UserDataManager.get_device_settings().language_versions.get(language, {})
+	primary_language = language
+	languages_left = languages_to_check(language, teacher_settings,
+			UserDataManager.get_device_settings().device_id)
+	languages_left.pop_front()
+	if not languages_left.is_empty():
+		Log.trace("PackageDownloader: Students here also play in %s" % ", ".join(languages_left))
+	_select_language(language)
 	
 	Log.trace("PackageDownloader: Checking internet access")
 	internet_reachable = await ServerManager.check_internet_access()
@@ -208,9 +228,45 @@ func _start() -> void:
 		_continue_without_the_server(await _no_server_error(failure_result_code,
 				server.last_internet_response_code))
 		return
-	
+	await _check_language()
+
+
+## The packs a device needs: `primary`, the account's, first, then every language
+## the students of `device` play in (every student's when `device` is 0).
+static func languages_to_check(primary: String, settings: TeacherSettings, device: int) -> Array[String]:
+	var languages: Array[String] = [primary]
+	if settings == null:
+		return languages
+	for locale: String in settings.get_locales_in_use(device):
+		if not languages.has(locale) and locale in Utils.SUPPORTED_LOCALES.keys():
+			languages.append(locale)
+	return languages
+
+
+## Makes `locale` the pack being checked.
+func _select_language(locale: String) -> void:
+	language = locale
+	current_language_path = USER_LANGUAGE_RESOURCES_PATH.path_join(language)
+	current_language_version = UserDataManager.get_device_settings().language_versions.get(language, {})
+	server_language_version = {}
+
+
+## True when a failure on the pack being checked must be shown, rather than skipped.
+func _failure_matters() -> bool:
+	return language == primary_language or language == required_language
+
+
+## Checks the pack being checked against the server, and downloads it if need be.
+func _check_language() -> void:
+	var teacher_settings: TeacherSettings = UserDataManager.teacher_settings
+	if not teacher_settings:
+		UserDataManager.logout()
+		_show_error(DownloadError.DISCONNECTED)
+		return
 	# Gets the info of the language pack on the server
 	var res: Dictionary = await ServerManager.get_language_pack_url(language)
+	if not is_inside_tree():
+		return
 	Log.trace("PackageDownloader: Language pack info received with code %d" % res.code)
 	match outcome_for_pack_url(res.code as int, teacher_settings.is_guest):
 		PackUrlOutcome.USE:
@@ -378,6 +434,13 @@ func _report_failed_download(result_code: int, response_code: int) -> void:
 ## and it is the one thing the three do not share: a network story for the first two,
 ## the server's own for the third.
 func _continue_without_the_server(no_pack_error: DownloadError) -> void:
+	if not _failure_matters():
+		# Another student's pack: whatever is installed stays as it is, and the check
+		# moves on. A pack that is missing altogether is asked for again when that
+		# student tries to log in.
+		Log.warn("PackageDownloader: Cannot check the %s pack now, skipping it" % language)
+		_go_to_next_scene()
+		return
 	if DirAccess.dir_exists_absolute(current_language_path):
 		if is_language_directory_valid(current_language_path):
 			Log.trace("PackageDownloader: No server, but a valid language directory is installed at %s" % current_language_path)
@@ -552,6 +615,14 @@ func _copy_data(this: PackageDownloader) -> void:
 
 
 func _show_error(error: DownloadError) -> void:
+	if error != DownloadError.DISCONNECTED and not _failure_matters():
+		# Another student's pack failed to update. Whatever of it is installed stays,
+		# and the other packs are still checked; that student's login asks for it
+		# again if it is missing.
+		Log.warn("PackageDownloader: The %s pack failed (%s), skipping it" % [language, ERROR_MESSAGES[error]])
+		error_label.hide()
+		_go_to_next_scene()
+		return
 	Log.warn("PackageDownloader: Displaying error %d (%s)" % [error, ERROR_MESSAGES[error]])
 	if EntryFlow.scene_when_offline().is_empty():
 		# Nothing to fall back on: no connection and no usable pack, so there is no
@@ -642,17 +713,41 @@ func _release_extraction_thread() -> void:
 	thread = null
 
 
+## Done with the pack being checked: on to the next one, or to the next screen.
 func _go_to_next_scene() -> void:
-	UserDataManager.open_pack(language)
+	if not server_language_version.is_empty():
+		UserDataManager.set_language_version(language, server_language_version)
+	if not languages_left.is_empty():
+		_release_extraction_thread()
+		_select_language(languages_left.pop_front())
+		_reset_progress()
+		Log.trace("PackageDownloader: Checking the %s pack" % language)
+		_check_language()
+		return
+
+	language = primary_language
+	required_language = ""
+	UserDataManager.open_pack(primary_language)
 	if not Database.is_open:
 		Database.connect_to_db()
 	
-	if not server_language_version.is_empty():
-		UserDataManager.set_language_version(language, server_language_version)
-	
 	var next_scene: String = EntryFlow.device_scene()
+	if not return_scene.is_empty():
+		next_scene = return_scene
+		return_scene = ""
 	Log.trace("PackageDownloader: Handing over to %s" % next_scene)
 	get_tree().change_scene_to_file(next_scene)
+
+
+## Puts the progress bars back to the start of a pack.
+func _reset_progress() -> void:
+	checking_label.show()
+	download_label.hide()
+	copy_label.hide()
+	download_bar.value = 0
+	extract_bar.value = 0
+	download_info.text = ""
+	extract_info.text = ""
 
 
 func _on_http_request_request_completed(result_code: int, response_code: int, _headers: PackedStringArray, _body: PackedByteArray) -> void:
