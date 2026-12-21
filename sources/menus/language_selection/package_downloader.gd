@@ -439,7 +439,7 @@ func _continue_without_the_server(no_pack_error: DownloadError) -> void:
 		# moves on. A pack that is missing altogether is asked for again when that
 		# student tries to log in.
 		Log.warn("PackageDownloader: Cannot check the %s pack now, skipping it" % language)
-		_go_to_next_scene()
+		_skip_language()
 		return
 	if DirAccess.dir_exists_absolute(current_language_path):
 		if is_language_directory_valid(current_language_path):
@@ -621,7 +621,7 @@ func _show_error(error: DownloadError) -> void:
 		# again if it is missing.
 		Log.warn("PackageDownloader: The %s pack failed (%s), skipping it" % [language, ERROR_MESSAGES[error]])
 		error_label.hide()
-		_go_to_next_scene()
+		_skip_language()
 		return
 	Log.warn("PackageDownloader: Displaying error %d (%s)" % [error, ERROR_MESSAGES[error]])
 	if EntryFlow.scene_when_offline().is_empty():
@@ -711,6 +711,15 @@ func _release_extraction_thread() -> void:
 		return
 	thread.wait_to_finish()
 	thread = null
+
+
+## Moves on from a pack that could not be updated, without recording the server's
+## version for it: that version is known as soon as the server hands over the URL,
+## before anything is downloaded, and recorded it would make the pack look up to
+## date at the next check, which would then never fetch it again.
+func _skip_language() -> void:
+	server_language_version = {}
+	_go_to_next_scene()
 
 
 ## Done with the pack being checked: on to the next one, or to the next screen.
