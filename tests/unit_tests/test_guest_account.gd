@@ -239,38 +239,6 @@ func test_a_guest_adds_and_removes_students_on_its_own() -> void:
 	assert_eq(UserDataManager.get_number_of_students(), 1)
 
 
-func test_resetting_a_guest_erases_progress_but_keeps_its_students() -> void:
-	# A change of language does to a guest what /reset_language does to an account:
-	# the server keeps one progression per student, so a guest cannot keep two.
-	if _skip_if_this_machine_has_a_guest():
-		return
-	UserDataManager.create_guest(_guest_settings(2))
-	var codes: Array[int] = []
-	for student: StudentData in UserDataManager.teacher_settings.get_all_students_data():
-		codes.append(student.code)
-	var saves: Array[String] = []
-	for language: String in ["fr_FR", "es_AR"]:
-		var path: String = "user://".path_join(UserDataManagerClass.GUEST_FOLDER) \
-				.path_join("1").path_join(language).path_join(str(codes[0])).path_join("progression.tres")
-		DirAccess.make_dir_recursive_absolute(path.get_base_dir())
-		_write(path, "progress")
-		saves.append(path)
-
-	UserDataManager.reset_guest_progress()
-
-	for path: String in saves:
-		assert_false(FileAccess.file_exists(path), "%s is erased" % path)
-	assert_true(UserDataManager.guest_exists(), "the account itself stays")
-	var kept: Array[int] = []
-	for student: StudentData in UserDataManager.teacher_settings.get_all_students_data():
-		kept.append(student.code)
-	assert_eq(kept, codes, "the same students, with the same codes")
-	var saved: TeacherSettings = load(UserDataManager.get_teacher_settings_path()) as TeacherSettings
-	assert_eq(saved.get_number_of_students(), 2, "and on disk too")
-	for tracked_error: GutTrackedError in get_errors():
-		tracked_error.handled = true
-
-
 func test_a_guest_plays_in_its_own_language() -> void:
 	# The welcome screen's language field changes the device language; a guest
 	# resumed afterwards must stay on its own, not switch silently onto blank progress.
@@ -375,7 +343,7 @@ func _write(path: String, text: String) -> void:
 func _played_guest() -> Dictionary:
 	UserDataManager.create_guest(_guest_settings(1))
 	var code: int = UserDataManager.teacher_settings.get_all_students_data()[0].code
-	var progression_path: String = UserDataManager.get_student_progression_path(1, code)
+	var progression_path: String = UserDataManager.get_student_progression_path(1, code, UserDataManager.teacher_settings.get_student_locale(code))
 	DirAccess.make_dir_recursive_absolute(progression_path.get_base_dir())
 	_write(progression_path, "progress")
 	var registered: TeacherSettings = UserDataManager.teacher_settings.detached_copy()
@@ -609,7 +577,7 @@ func test_registering_moves_everything_and_clears_the_guest() -> void:
 	UserDataManager.create_guest(_guest_settings(1))
 	var code: int = UserDataManager.teacher_settings.get_all_students_data()[0].code
 	# Something a child played, so there is progress to carry over.
-	var progression_path: String = UserDataManager.get_student_progression_path(1, code)
+	var progression_path: String = UserDataManager.get_student_progression_path(1, code, UserDataManager.teacher_settings.get_student_locale(code))
 	DirAccess.make_dir_recursive_absolute(progression_path.get_base_dir())
 	_write(progression_path, "progress")
 
@@ -623,12 +591,14 @@ func test_registering_moves_everything_and_clears_the_guest() -> void:
 	assert_false(DirAccess.dir_exists_absolute("user://".path_join(UserDataManagerClass.GUEST_FOLDER)))
 	assert_eq(UserDataManager.get_device_settings().teacher, REGISTERED_EMAIL)
 	assert_true(EntryFlow.has_server_session())
-	assert_true(FileAccess.file_exists(UserDataManager.get_student_progression_path(1, code)),
+	assert_true(FileAccess.file_exists(UserDataManager.get_student_progression_path(1, code, UserDataManager.teacher_settings.get_student_locale(code))),
 			"the progress is under the account now")
 	assert_true(FileAccess.file_exists(UserDataManager.get_teacher_settings_path()))
 	var saved: TeacherSettings = load(UserDataManager.get_teacher_settings_path()) as TeacherSettings
 	assert_false(saved.is_guest, "the account on disk is no longer a guest")
 	assert_eq(saved.token, "a-token")
+	assert_true(saved.student_languages_to_send,
+			"/register takes no student language, so the first synchronization sends them")
 
 
 func test_registering_needs_a_token() -> void:

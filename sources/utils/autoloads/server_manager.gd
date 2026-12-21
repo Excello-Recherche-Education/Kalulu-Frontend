@@ -50,6 +50,12 @@ const INTERNET_CHECK_URL: String = "https://google.com"
 const PROXY_AUTH_REQUIRED_CODE: int = 407
 ## The route the diagnostic probes ask for: no parameters, no token, a fixed answer.
 const HEALTH_ROUTE: String = "health"
+## Sent with every request to the API, so the server can tell which app it is talking
+## to: an old 3.x app keeps the old behaviour, a newer one gets the new routes. The
+## backend reads exactly these names. Never sent to another host: a presigned S3
+## download carries no header of ours (see app_identity_headers()).
+const APP_VERSION_HEADER: String = "X-Kalulu-App-Version"
+const PLATFORM_HEADER: String = "X-Kalulu-Platform"
 ## What /health answers with, and therefore how our own reply is told from a block page.
 const HEALTH_ANSWER_MARKER: String = "\"status\""
 ## Long enough for a slow school line, short enough not to sit on a dead one. The
@@ -327,7 +333,7 @@ func system_proxy_reaches_server() -> bool:
 	add_child(probe)
 	Log.trace("ServerManager: Trying the machine's own proxy %s:%d" % [
 			system_proxy["host"], system_proxy["port"]])
-	var started: Error = probe.request(environment_url + HEALTH_ROUTE)
+	var started: Error = probe.request(environment_url + HEALTH_ROUTE, app_identity_headers())
 	if started != OK:
 		Log.warn("ServerManager: Could not start the proxy probe. Error: %s" % error_string(started))
 		probe.queue_free()
@@ -414,7 +420,7 @@ func check_email(email: String) -> Dictionary:
 func register(data: Dictionary) -> Dictionary:
 	loading_rect.show()
 	if data.has("email"):
-		Log.info("ServerManager: Registration request initiated for email %s" % str(data.email))
+		Log.info("ServerManager: Registration request initiated for %s" % Log.mask_email(str(data.email)))
 	else:
 		Log.error("ServerManager: Registration request cancelled: email not provided")
 		reset_result()
@@ -425,13 +431,13 @@ func register(data: Dictionary) -> Dictionary:
 
 func login(mail: String, password: String) -> Dictionary:
 	loading_rect.show()
-	Log.info("ServerManager: Login request initiated for email %s" % mail)
+	Log.info("ServerManager: Login request initiated for %s" % Log.mask_email(mail))
 	await _post_json_request("login", {"mail": mail, "password": password})
 	return _response()
 
 
 func reset_password(mail: String) -> Dictionary:
-	Log.info("ServerManager: Password reset requested for email %s" % mail)
+	Log.info("ServerManager: Password reset requested for %s" % Log.mask_email(mail))
 	await _post_json_request("forgot", {"email": mail})
 	return _response()
 
@@ -487,17 +493,22 @@ func get_user_language() -> Dictionary:
 	return _response()
 
 
-func set_user_language(language: String) -> Dictionary:
-	var data: Dictionary = {"language": language}
-	await _post_request("set_language", data)
+## Sets the account's language, the one new students start in. Erases nothing.
+## `apply_to_students` moves every student of the account to it as well; without it
+## each keeps their own.
+func set_user_language(language: String, apply_to_students: bool = false) -> Dictionary:
+	loading_rect.show()
+	Log.info("ServerManager: Set language request initiated for %s (students moved: %s)" % [language, str(apply_to_students)])
+	await _post_json_request("set_language", {"language": language, "apply_to_students": apply_to_students})
 	return _response()
 
 
-func reset_language(language: String) -> Dictionary:
+## Puts the student `code` on `locale`, on the server. Nothing of theirs is erased,
+## in any language. Online only: there is no queue for it.
+func set_student_language(student_code: int, locale: String) -> Dictionary:
 	loading_rect.show()
-	Log.warn("ServerManager: Reset language request initiated for %s" % language)
-	var data: Dictionary = {"language": language}
-	await _post_request("reset_language", data)
+	Log.info("ServerManager: Set student language request initiated for code %d, %s" % [student_code, locale])
+	await _post_json_request("set_student_language", {"code": student_code, "locale": locale})
 	return _response()
 
 #region Sender functions
@@ -711,7 +722,7 @@ func probe_without_certificate_check() -> Dictionary:
 	add_child(probe)
 	var url: String = environment_url + HEALTH_ROUTE
 	Log.trace("ServerManager: Retrying %s without certificate verification, for diagnosis only" % url)
-	var started: Error = probe.request(url)
+	var started: Error = probe.request(url, app_identity_headers())
 	if started != OK:
 		Log.warn("ServerManager: Could not start the unverified retry. Error: %s" % error_string(started))
 		probe.queue_free()
@@ -862,22 +873,71 @@ func _create_uri_with_parameters(uri: String, params: Dictionary) -> String:
 		query_parts.append("%s=%s" % [encoded_key, encoded_value])
 
 	var full_uri: String = uri + "?" + "&".join(query_parts)
-	if not params.has("password"):
-		Log.trace("ServerManager: Encoded URI = %s" % full_uri)
-	else:
+	if params.has("password"):
 		Log.warn("ServerManager: A password should probably not be sent as URI parameter")
 	return full_uri
 
 
+## The headers that say which app is calling: its version (`config/version`, e.g.
+## 3.1.7) and its platform (`OS.get_name()`: Android, iOS, macOS, Windows, Linux, Web).
+##
+## Only for the API host. The language pack comes from S3 through a presigned URL,
+## and nothing is added to that request: S3 refuses an x-amz-* header the signature
+## does not cover, and in a browser any custom header turns the download into a CORS
+## preflight the bucket would have to allow.
+static func app_identity_headers() -> PackedStringArray:
+	var version: String = str(ProjectSettings.get_setting("application/config/version", ""))
+	return PackedStringArray([
+		"%s: %s" % [APP_VERSION_HEADER, version.strip_edges()],
+		"%s: %s" % [PLATFORM_HEADER, OS.get_name()],
+	])
+
+
 func _create_request_headers(content_type_json: bool = false) -> PackedStringArray:
-	var headers: PackedStringArray = []
+	var headers: PackedStringArray = app_identity_headers()
 	var teacher_settings: TeacherSettings = UserDataManager.teacher_settings
 	if teacher_settings and teacher_settings.token:
 		headers.append("Authorization: Bearer " + teacher_settings.token)
 	if content_type_json:
 		headers.append("Content-Type: application/json")
-	Log.trace("ServerManager: Create Header: " + str(headers))
+	Log.trace("ServerManager: Create Header: " + describe_headers(headers))
 	return headers
+
+
+## The header names only: the Authorization header carries the account's token.
+static func describe_headers(headers: PackedStringArray) -> String:
+	var names: PackedStringArray = []
+	for header: String in headers:
+		names.append(header.get_slice(":", 0).strip_edges())
+	return "[%s]" % ", ".join(names)
+
+
+## The keys of a request's parameters, never their values: requests carry emails,
+## passwords, children's names and ages.
+static func describe_keys(data: Dictionary) -> String:
+	var keys: PackedStringArray = []
+	for key: Variant in data.keys():
+		keys.append(str(key))
+	return "[%s]" % ", ".join(keys)
+
+
+## What a response body may say in the log: its size and shape, and for an error
+## the server's own "error" / "message" text. Never the body itself, which holds
+## the account's email and token, and every student's name.
+static func describe_body(str_body: String, result: Variant) -> String:
+	var description: String = "%d bytes" % str_body.to_utf8_buffer().size()
+	if result is Dictionary:
+		var dictionary: Dictionary = result as Dictionary
+		description += ", keys %s" % describe_keys(dictionary)
+		for field: String in ["error", "message"]:
+			var value: Variant = dictionary.get(field)
+			if value is String:
+				description += ", %s = \"%s\"" % [field, (value as String).left(200)]
+	elif result is Array:
+		description += ", array of %d" % (result as Array).size()
+	else:
+		description += ", not JSON"
+	return description
 
 
 func _response() -> Dictionary:
@@ -894,16 +954,13 @@ func _get_request(uri: String, params: Dictionary) -> void:
 	if _refused_for_guest(uri):
 		return
 	var headers: PackedStringArray = _create_request_headers()
-	if params.has("password"):
-		Log.trace("ServerManager: Sending GET request.\n    URI = %s\n    Parameters not logged because it contains a password." % uri)
-	else:
-		Log.trace("ServerManager: Sending GET request.\n    URI = %s\n    Parameters = %s" % [uri, params])
+	Log.trace("ServerManager: Sending GET request.\n    URI = %s\n    Parameter keys = %s" % [uri, describe_keys(params)])
 	var req_url: String = _create_uri_with_parameters(environment_url + uri, params)
 	var request_error: Error = http_request.request(req_url, headers)
 	if request_error == OK:
 		await request_completed
 	else:
-		Log.error("ServerManager: Error sending GET request to %s. Error: %s" % [req_url, error_string(request_error)])
+		Log.error("ServerManager: Error sending GET request to %s. Error: %s" % [uri, error_string(request_error)])
 		code = 500
 		json = {message = "Internal Server Error"}
 
@@ -914,15 +971,12 @@ func _post_request(uri: String, params: Dictionary) -> void:
 		return
 	var url: String = _create_uri_with_parameters(environment_url + uri, params)
 	var headers: PackedStringArray = _create_request_headers()
-	if params.has("password"):
-		Log.trace("ServerManager: Sending POST request.\n    URI = %s\n    Parameters not logged because it contains a password." % uri)
-	else:
-		Log.trace("ServerManager: Sending POST request.\n    URI = %s\n    Parameters = %s" % [uri, params])
+	Log.trace("ServerManager: Sending POST request.\n    URI = %s\n    Parameter keys = %s" % [uri, describe_keys(params)])
 	var request_error: Error = http_request.request(url, headers, HTTPClient.METHOD_POST, "")
 	if request_error == OK:
 		await request_completed
 	else:
-		Log.error("ServerManager: Error sending POST request to %s. Error: %s" % [url, error_string(request_error)])
+		Log.error("ServerManager: Error sending POST request to %s. Error: %s" % [uri, error_string(request_error)])
 		code = 500
 		json = {message = "Internal Server Error"}
 
@@ -933,10 +987,7 @@ func _post_json_request(uri: String, data: Dictionary) -> void:
 		return
 	var req: String = environment_url + uri
 	var headers: PackedStringArray = _create_request_headers(true)
-	if data.has("password"):
-		Log.trace("ServerManager: Sending POST JSON request.\n    URI = %s\n    Data not logged because it contains a password." % uri)
-	else:
-		Log.trace("ServerManager: Sending POST JSON request.\n    URI = %s\n    Data = %s" % [uri, data])
+	Log.trace("ServerManager: Sending POST JSON request.\n    URI = %s\n    Data keys = %s" % [uri, describe_keys(data)])
 	var request_error: Error = http_request.request(req, headers, HTTPClient.METHOD_POST, JSON.stringify(data))
 	if request_error == OK:
 		await request_completed
@@ -952,12 +1003,12 @@ func _delete_request(uri: String, params: Dictionary = {}) -> void:
 		return
 	var req: String = _create_uri_with_parameters(environment_url + uri, params)
 	var headers: PackedStringArray = _create_request_headers()
-	Log.trace("ServerManager: Sending DELETE request.\n    URI = %s\n    Parameters = %s" % [uri, params])
+	Log.trace("ServerManager: Sending DELETE request.\n    URI = %s\n    Parameter keys = %s" % [uri, describe_keys(params)])
 	var request_error: Error = http_request.request(req, headers, HTTPClient.METHOD_DELETE, "")
 	if request_error == OK:
 		await request_completed
 	else:
-		Log.error("ServerManager: Error sending DELETE request to %s. Error: %s" % [req, error_string(request_error)])
+		Log.error("ServerManager: Error sending DELETE request to %s. Error: %s" % [uri, error_string(request_error)])
 		code = 500
 		json = {message = "Internal Server Error"}
 
@@ -977,17 +1028,10 @@ func _on_http_request_request_completed(result_code: int, response_code: int, _h
 			var str_body: String = body.get_string_from_utf8()
 			var result: Variant = JSON.parse_string(str_body)
 			
-			if result is Dictionary or result is Array:
-				var pretty: String = JSON.stringify(result, "\t")
-				if code == 200:
-					Log.trace("ServerManager: Prettyfied Body received :\n%s" % pretty)
-				else:
-					Log.warn("ServerManager: Prettyfied Body received :\n%s" % pretty)
+			if code == 200:
+				Log.trace("ServerManager: Body received: %s" % describe_body(str_body, result))
 			else:
-				if code == 200:
-					Log.trace("ServerManager: Body received = %s" % str_body)
-				else:
-					Log.warn("ServerManager: Body received = %s" % str_body)
+				Log.warn("ServerManager: Body received: %s" % describe_body(str_body, result))
 			if result != null:
 				json = result
 			else:

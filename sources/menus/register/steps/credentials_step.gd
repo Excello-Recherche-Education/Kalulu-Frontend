@@ -33,7 +33,7 @@ func _on_validate_button_pressed() -> void:
 	if is_about_the_address(res.code as int) and _is_this_guests_own(email):
 		# Taken by this guest's own registration, whose answer was lost: let it through,
 		# so the submit can sign in to it and join the guest to it.
-		Log.info("CredentialsStep: %s is the address this guest was being registered under" % email)
+		Log.info("CredentialsStep: %s is the address this guest was being registered under" % Log.mask_email(email))
 	elif is_about_the_address(res.code as int):
 		# The address is taken, or malformed: the field's own problem, and the one this
 		# message was written for.
