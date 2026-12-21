@@ -353,7 +353,7 @@ func _submit() -> void:
 		Log.info("Register: Account already created, retrying the move of the guest's data")
 		await _finish_guest_registration()
 		return
-	Log.info("Register: Submitting registration for %s" % str(register_data.email))
+	Log.info("Register: Submitting registration for %s" % Log.mask_email(str(register_data.email)))
 	if mode == Mode.REGISTER_GUEST:
 		# Before the request, not after: its answer can be lost once the server has
 		# created the account, and this note is what lets the account claim the guest.
@@ -395,7 +395,7 @@ func _claim_existing_registration() -> bool:
 	if not UserDataManager.is_guest() \
 			or UserDataManager.teacher_settings.registering_as != register_data.email:
 		return false
-	Log.info("Register: %s is taken; checking whether it is this guest's own account" % register_data.email)
+	Log.info("Register: %s is taken; checking whether it is this guest's own account" % Log.mask_email(register_data.email))
 	var signed_in: Dictionary = await ServerManager.login(register_data.email, register_data.password)
 	if signed_in.code != 200 or not signed_in.body is Dictionary:
 		return false

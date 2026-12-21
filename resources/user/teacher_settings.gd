@@ -38,6 +38,11 @@ const AVAILABLE_CODES: Array[int] = [123, 124, 125, 126, 132, 134, 135, 136, 142
 
 var devices_count: int
 var password: String
+## The account's language: the interface's while this account is signed in, and the
+## language a student is given until the educator chooses another one for them.
+## Which pack is open is not decided here -- it follows the student who is playing,
+## see UserDataManager.open_pack -- and neither is the interface: setting this
+## changes nothing but the value. UserDataManager.set_language applies it.
 var language: String:
 	get:
 		return _language if _language != "" else _get_default_language()
@@ -46,11 +51,6 @@ var language: String:
 			return
 		Log.trace("TeacherSettings: set language from %s to %s" % [_language, value])
 		_language = value
-		if Database != null:
-			Database.language = value
-		else:
-			Log.warn("TeacherSettings: Database is null")
-		TranslationServer.set_locale(value)
 
 
 func _get_default_language() -> String:
@@ -72,6 +72,12 @@ func update_from_dict(dict: Dictionary) -> void:
 	if dict.has("language") and not dict.language == null and dict.language is String and dict.language in Utils.SUPPORTED_LOCALES.keys():
 		UserDataManager.set_language(dict.language as String, true)
 	
+	# The server knows nothing of a student's language yet, so the copy it sends has
+	# none: each student keeps the one this device had for them.
+	var known_locales: Dictionary[int, String] = {}
+	for known: StudentData in get_all_students_data():
+		if not known.locale.is_empty():
+			known_locales[known.code] = known.locale
 	students.clear()
 	var d_students: Dictionary = dict.students
 	for device: String in d_students.keys():
@@ -88,6 +94,7 @@ func update_from_dict(dict: Dictionary) -> void:
 				student.level = student_dico.level
 			if student_dico.has("updated_at"):
 				student.last_modified = student_dico.updated_at
+			student.locale = known_locales.get(student.code, "")
 			device_students.append(student)
 		
 		students[int(device)] = device_students
@@ -187,6 +194,7 @@ func add_local_student(device: int) -> StudentData:
 		return null
 	var student_data: StudentData = StudentData.new()
 	student_data.code = code
+	student_data.locale = language
 	student_data.last_modified = Time.get_datetime_string_from_system(true)
 	if not students.has(device):
 		var device_students: Array[StudentData] = []
@@ -253,7 +261,60 @@ func set_data_student_with_code(student_code: int, new_device_id: int, new_name:
 		Log.warn("TeacherSettings: Student %d not found to set data on it. Creating new student data" % student_code)
 		var new_student_data: StudentData = StudentData.new()
 		new_student_data.code = student_code
+		new_student_data.locale = language
 		new_student_data.name = new_name
 		new_student_data.age = new_age
 		new_student_data.last_modified = new_last_modified
 		students[new_device_id].append(new_student_data)
+
+
+## The language `student_code` plays in: their own, or the account's for a student
+## who has none of their own yet. "" for a code that is not on the account.
+func get_student_locale(student_code: int) -> String:
+	var student_data: StudentData = get_student_with_code(student_code)
+	if student_data == null:
+		return ""
+	return locale_of(student_data)
+
+
+## The language `student_data` plays in, the account's when they have none of their own.
+func locale_of(student_data: StudentData) -> String:
+	if student_data.locale.is_empty():
+		return language
+	return student_data.locale
+
+
+## Every language a student of this account plays in, the account's own first.
+##
+## `device` limits it to one device's students; 0 takes them all. These are the
+## packs a device needs installed.
+func get_locales_in_use(device: int = 0) -> Array[String]:
+	var locales: Array[String] = [language]
+	for student_device: int in students.keys():
+		if device != 0 and student_device != device:
+			continue
+		for student_data: StudentData in students[student_device]:
+			var student_locale: String = locale_of(student_data)
+			if not locales.has(student_locale):
+				locales.append(student_locale)
+	return locales
+
+
+## Puts `student_code` on `locale`. Returns false when the student is not on the
+## account or the locale is not one Kalulu has.
+##
+## Nothing of the student's is moved or erased: each language keeps its own saves,
+## so going back to one finds the student where they left it. Not stamped on
+## `last_modified`, which is the student's data the server holds -- the locale is
+## local for now (see StudentData.locale).
+func set_student_locale(student_code: int, locale: String) -> bool:
+	if locale not in Utils.SUPPORTED_LOCALES.keys():
+		Log.warn("TeacherSettings: set_student_locale: unsupported locale %s" % locale)
+		return false
+	var student_data: StudentData = get_student_with_code(student_code)
+	if student_data == null:
+		Log.warn("TeacherSettings: set_student_locale: student not found with code %d" % student_code)
+		return false
+	Log.trace("TeacherSettings: Student %d now plays in %s" % [student_code, locale])
+	student_data.locale = locale
+	return true
