@@ -20,6 +20,9 @@ var student: String = "":
 	set(student_name):
 		student = student_name
 		student_progression = null
+		if student and student_locale.is_empty():
+			# Set without login_student: the student's own language, as it would have.
+			student_locale = _locale_of_student(student)
 		if student:
 			_load_student_progression()
 			_load_student_remediation()
@@ -28,6 +31,7 @@ var student: String = "":
 			_load_student_difficulty()
 			_load_student_speeches()
 		else:
+			student_locale = ""
 			student_progression = null
 			_student_difficulty = null
 			_student_remediation = null
@@ -920,6 +924,14 @@ func open_pack(locale: String) -> void:
 		return
 	Log.trace("UserDataManager: Opening the %s pack" % locale)
 	Database.language = locale
+
+
+## The language `code` plays in, the account's when the account does not know them.
+func _locale_of_student(code: String) -> String:
+	var locale: String = ""
+	if teacher_settings and code.is_valid_int():
+		locale = teacher_settings.get_student_locale(int(code))
+	return locale if not locale.is_empty() else get_language()
 
 
 ## Whether the pack of `locale` is on this device.
