@@ -50,6 +50,12 @@ const INTERNET_CHECK_URL: String = "https://google.com"
 const PROXY_AUTH_REQUIRED_CODE: int = 407
 ## The route the diagnostic probes ask for: no parameters, no token, a fixed answer.
 const HEALTH_ROUTE: String = "health"
+## Sent with every request to the API, so the server can tell which app it is talking
+## to: an old 3.x app keeps the old behaviour, a newer one gets the new routes. The
+## backend reads exactly these names. Never sent to another host: a presigned S3
+## download carries no header of ours (see app_identity_headers()).
+const APP_VERSION_HEADER: String = "X-Kalulu-App-Version"
+const PLATFORM_HEADER: String = "X-Kalulu-Platform"
 ## What /health answers with, and therefore how our own reply is told from a block page.
 const HEALTH_ANSWER_MARKER: String = "\"status\""
 ## Long enough for a slow school line, short enough not to sit on a dead one. The
@@ -327,7 +333,7 @@ func system_proxy_reaches_server() -> bool:
 	add_child(probe)
 	Log.trace("ServerManager: Trying the machine's own proxy %s:%d" % [
 			system_proxy["host"], system_proxy["port"]])
-	var started: Error = probe.request(environment_url + HEALTH_ROUTE)
+	var started: Error = probe.request(environment_url + HEALTH_ROUTE, app_identity_headers())
 	if started != OK:
 		Log.warn("ServerManager: Could not start the proxy probe. Error: %s" % error_string(started))
 		probe.queue_free()
@@ -711,7 +717,7 @@ func probe_without_certificate_check() -> Dictionary:
 	add_child(probe)
 	var url: String = environment_url + HEALTH_ROUTE
 	Log.trace("ServerManager: Retrying %s without certificate verification, for diagnosis only" % url)
-	var started: Error = probe.request(url)
+	var started: Error = probe.request(url, app_identity_headers())
 	if started != OK:
 		Log.warn("ServerManager: Could not start the unverified retry. Error: %s" % error_string(started))
 		probe.queue_free()
@@ -869,8 +875,23 @@ func _create_uri_with_parameters(uri: String, params: Dictionary) -> String:
 	return full_uri
 
 
+## The headers that say which app is calling: its version (`config/version`, e.g.
+## 3.1.7) and its platform (`OS.get_name()`: Android, iOS, macOS, Windows, Linux, Web).
+##
+## Only for the API host. The language pack comes from S3 through a presigned URL,
+## and nothing is added to that request: S3 refuses an x-amz-* header the signature
+## does not cover, and in a browser any custom header turns the download into a CORS
+## preflight the bucket would have to allow.
+static func app_identity_headers() -> PackedStringArray:
+	var version: String = str(ProjectSettings.get_setting("application/config/version", ""))
+	return PackedStringArray([
+		"%s: %s" % [APP_VERSION_HEADER, version.strip_edges()],
+		"%s: %s" % [PLATFORM_HEADER, OS.get_name()],
+	])
+
+
 func _create_request_headers(content_type_json: bool = false) -> PackedStringArray:
-	var headers: PackedStringArray = []
+	var headers: PackedStringArray = app_identity_headers()
 	var teacher_settings: TeacherSettings = UserDataManager.teacher_settings
 	if teacher_settings and teacher_settings.token:
 		headers.append("Authorization: Bearer " + teacher_settings.token)
