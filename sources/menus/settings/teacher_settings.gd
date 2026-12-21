@@ -502,9 +502,10 @@ func get_student_count() -> int:
 ## Adding a device adds its first student, so both ways in end up here and both
 ## can run into the same ceiling.
 func _report_add_student_failure(res: Dictionary) -> void:
-	Log.error("SettingsTeacherSettings: Request to add student failed. Error code %s, body %s"
-		% [str(res.code), str(res.body)])
 	var body: Dictionary = res.body as Dictionary if res.body is Dictionary else {}
+	# The server's error text only: the body can echo the student back, name included.
+	Log.error("SettingsTeacherSettings: Request to add student failed. Error code %s, error %s"
+		% [str(res.code), str(body.get("error", body.get("message", "")))])
 
 	if body.get("error", "") == STUDENT_LIMIT_ERROR:
 		_report_student_limit()

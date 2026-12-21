@@ -157,7 +157,7 @@ func register(register_settings: TeacherSettings) -> bool:
 	DirAccess.make_dir_recursive_absolute(get_teacher_folder())
 	teacher_settings = register_settings
 	save_teacher_settings()
-	Log.info("UserDataManager: Register successful for user %s" % register_settings.email)
+	Log.info("UserDataManager: Register successful for user %s" % Log.mask_email(register_settings.email))
 	return true
 
 
@@ -217,7 +217,7 @@ func login(infos: Dictionary) -> bool:
 	if teacher_settings.students.keys().size() == 1:
 		set_device_id(teacher_settings.students.keys()[0] as int)
 	
-	Log.info("UserDataManager: Login successful for teacher %s" % infos.email)
+	Log.info("UserDataManager: Login successful for teacher %s" % Log.mask_email(infos.email))
 	return true
 
 
@@ -469,7 +469,7 @@ func resume_guest() -> bool:
 		Log.info("UserDataManager: Guest account resumed")
 	else:
 		Log.info("UserDataManager: Account %s resumed from the guest folder it has not left yet"
-				% teacher_settings.email)
+				% Log.mask_email(teacher_settings.email))
 	return true
 
 
@@ -510,14 +510,14 @@ func adopt_guest_for(infos: Dictionary) -> bool:
 	if not claimed:
 		return false
 	if not same_codes(guest, infos.get("students", {})):
-		Log.warn("UserDataManager: AdoptGuest: %s does not hold the guest's codes; the guest stays" % email)
+		Log.warn("UserDataManager: AdoptGuest: %s does not hold the guest's codes; the guest stays" % Log.mask_email(email))
 		return false
 	var registered: TeacherSettings = guest.detached_copy()
 	registered.email = email
 	registered.token = str(infos.get("token", ""))
 	if infos.has("last_modified") and infos.last_modified is String:
 		registered.last_modified = infos.last_modified
-	Log.info("UserDataManager: The guest on this device belongs to %s; joining it" % email)
+	Log.info("UserDataManager: The guest on this device belongs to %s; joining it" % Log.mask_email(email))
 	return register_guest(registered)
 
 
@@ -601,7 +601,7 @@ func register_guest(registered: TeacherSettings) -> bool:
 		_save_device_settings()
 		return false
 	teacher_settings = registered
-	Log.info("UserDataManager: Guest account registered as %s" % registered.email)
+	Log.info("UserDataManager: Guest account registered as %s" % Log.mask_email(registered.email))
 
 	# Steps 2 and 3.
 	_complete_pending_registration()
@@ -630,7 +630,7 @@ func _complete_pending_registration() -> void:
 		if not _guest_folder_holds_account(email):
 			# Step 1 never happened: there is no account here to move. The guest keeps
 			# the address on it, for adopt_guest_for.
-			Log.info("UserDataManager: Registration as %s never reached this device; dropping the note" % email)
+			Log.info("UserDataManager: Registration as %s never reached this device; dropping the note" % Log.mask_email(email))
 			_device_settings.pending_account = ""
 			_save_device_settings()
 			return
@@ -655,7 +655,7 @@ func _complete_pending_registration() -> void:
 				_save_device_settings()
 			return
 	if not FileAccess.file_exists(_get_teacher_settings_path(email)):
-		Log.error("UserDataManager: Pending registration for %s, but its folder holds no account" % email)
+		Log.error("UserDataManager: Pending registration for %s, but its folder holds no account" % Log.mask_email(email))
 		_device_settings.pending_account = ""
 		_save_device_settings()
 		return
@@ -679,7 +679,7 @@ func _point_device_at(email: String) -> void:
 		_device_settings.teacher = email
 	_device_settings.pending_account = ""
 	_save_device_settings()
-	Log.info("UserDataManager: Registered guest now lives at %s" % "user://".path_join(email))
+	Log.info("UserDataManager: Registered guest now lives at %s" % "user://".path_join(Log.mask_email(email)))
 
 
 ## Moves a folder, by renaming it where the system allows and by copying it where it
