@@ -77,6 +77,8 @@ var request_in_flight: bool = false
 ## The message currently on display, so the copy sends what was read rather than
 ## whatever the screen has moved on to.
 var displayed_error_key: String = ""
+## How long the server asked to wait, in minutes, for the message that says so.
+var retry_minutes: int = 1
 ## True once the screen has started leaving for the guest's next screen.
 var leaving: bool = false
 
@@ -85,7 +87,10 @@ var leaving: bool = false
 @onready var toggle: SegmentedToggle = %Toggle
 @onready var login_panel: FormValidator = %LoginPanel
 @onready var sign_up_panel: Control = %SignUpPanel
-@onready var email_field: MenuTextField = %EmailField
+## An email address or a phone number.
+@onready var identifier_field: MenuTextField = %IdentifierField
+## The country of a phone number typed without its "+", shown only for one.
+@onready var country_field: PhoneCountryField = %CountryField
 @onready var password_field: MenuTextField = %PasswordField
 @onready var login_error: Label = %LoginError
 @onready var reset_password_button: Button = %ResetPasswordButton
@@ -96,6 +101,8 @@ var leaving: bool = false
 @onready var proxy_panel: ProxySettings = %ProxyPanel
 @onready var guest_button: Button = %GuestButton
 @onready var guest_popup: ConfirmPopup = %GuestPopup
+## The reset by code, for an account that signs in by phone.
+@onready var phone_reset_panel: PhoneResetPanel = %PhoneResetPanel
 
 
 func _ready() -> void:
@@ -103,23 +110,31 @@ func _ready() -> void:
 	# Declared here rather than in the scene: the typed-array-of-rule-resources
 	# syntax is easy to get subtly wrong in a .tscn, and MenuTextField rebuilds
 	# its validator when `rules` is assigned.
-	email_field.rules = [RequiredRule.new(), EmailRule.new()]
+	identifier_field.rules = [RequiredRule.new(), IdentifierRule.new()]
 	password_field.rules = [RequiredRule.new()]
 
 	toggle.selection_changed.connect(_on_tab_changed)
 	next_button.pressed.connect(_on_next_pressed)
 	reset_password_button.pressed.connect(_on_reset_password_pressed)
 	copy_error_button.pressed.connect(_on_copy_error_pressed)
-	email_field.text_changed.connect(_clear_login_error)
+	identifier_field.text_changed.connect(_clear_login_error)
+	identifier_field.text_changed.connect(_refresh_country_field)
 	password_field.text_changed.connect(_clear_login_error)
 	password_field.text_submitted.connect(_on_password_submitted)
 	keypad.code_entered.connect(_on_adult_code_entered)
 	proxy_panel.proxy_changed.connect(_on_proxy_changed)
 	guest_button.pressed.connect(_on_guest_pressed)
 	guest_popup.accepted.connect(_on_guest_popup_accepted)
+	phone_reset_panel.cancelled.connect(_close_phone_reset)
+	phone_reset_panel.password_changed.connect(_on_phone_password_changed)
 
 	_new_adult_challenge()
 	_show_tab(LOGIN_TAB)
+	if UserDataManager.session_lost:
+		# The server ended the session -- a password reset, "sign out everywhere":
+		# say so, rather than leave a sign-in screen nobody asked for unexplained.
+		UserDataManager.session_lost = false
+		_show_login_error("DISCONNECTED_ERROR")
 	OpeningCurtain.open()
 
 
@@ -159,11 +174,17 @@ func _on_next_pressed() -> void:
 	if not login_panel.validate():
 		Log.info("Welcome: Login form did not validate")
 		return
+	if PhoneNumbers.looks_like_phone(identifier_field.text) and PhoneNumbers.needs_region(identifier_field.text) \
+			and country_field.get_region() == PhoneNumbers.OTHER_REGION:
+		# "Other country" can only be read from the number itself.
+		identifier_field.error = "PHONE_NEEDS_COUNTRY_CODE"
+		return
 
 	_set_request_in_flight(true)
 	next_button.disabled = true
-	Log.info("Welcome: Sending login request for %s" % email_field.text)
-	var response: Dictionary = await ServerManager.login(email_field.text, password_field.text)
+	var identifier: String = identifier_field.text.strip_edges()
+	Log.info("Welcome: Sending login request for %s" % Log.mask_identifier(identifier))
+	var response: Dictionary = await ServerManager.login(identifier, password_field.text, login_region())
 	if response.code != 200:
 		Log.info("Welcome: Login failed with code %d" % response.code)
 		# Said before the diagnosis rather than after it: a failure with no HTTP
@@ -223,12 +244,16 @@ func _end_request() -> void:
 
 func _show_login_error(translation_key: String) -> void:
 	login_error.text = translation_key
+	if translation_key == "LOGIN_TOO_MANY_ATTEMPTS":
+		login_error.text = tr(translation_key).format({"minutes": retry_minutes})
 	login_error.show()
 	# Only offered once a login has actually failed on the password, which is the
-	# one failure a reset can fix: an unknown account, a network drop or a server
-	# error are not helped by resetting, and the network cases could not send the
-	# mail anyway.
-	reset_password_button.visible = translation_key == "LOGIN_WRONG_PASSWORD"
+	# one failure a reset can fix: a network drop or a server error are not helped by
+	# resetting, and the network cases could not send the mail anyway. The server
+	# answers a wrong password and an unknown account alike, so both get it -- and
+	# the reset answers the same whether the account exists or not: a link by email,
+	# a code for a phone number.
+	reset_password_button.visible = translation_key in ["LOGIN_WRONG_PASSWORD", "LOGIN_INVALID_CREDENTIALS"]
 	reset_password_button.disabled = false
 	displayed_error_key = translation_key
 	copy_error_button.visible = offers_copy(translation_key,
@@ -351,6 +376,11 @@ func _translation_key_for_error(response: Dictionary) -> String:
 
 	var body: Dictionary = (response.body as Dictionary) if response.body is Dictionary else {}
 	match str(body.get("error_code", "")):
+		"INVALID_CREDENTIALS":
+			return "LOGIN_INVALID_CREDENTIALS"
+		"TOO_MANY_ATTEMPTS":
+			retry_minutes = ServerManagerClass.minutes_to_wait(body)
+			return "LOGIN_TOO_MANY_ATTEMPTS"
 		"USER_NOT_FOUND":
 			return "LOGIN_USER_NOT_FOUND"
 		"INVALID_PASSWORD":
@@ -365,6 +395,20 @@ func _translation_key_for_error(response: Dictionary) -> String:
 	return "INVALID_EMAIL_OR_PASSWORD"
 
 
+## The country picked for a phone number typed without its "+", "" otherwise.
+func login_region() -> String:
+	var text: String = identifier_field.text
+	if PhoneNumbers.looks_like_phone(text) and PhoneNumbers.needs_region(text):
+		return country_field.get_region()
+	return ""
+
+
+## Shows the country list under a phone number typed without its "+", which the
+## server cannot read without one, and nowhere else: an email needs none.
+func _refresh_country_field(text: String) -> void:
+	country_field.visible = PhoneNumbers.looks_like_phone(text) and PhoneNumbers.needs_region(text)
+
+
 func _on_reset_password_pressed() -> void:
 	# Reachable only after the form validated and the server replied "wrong
 	# password", so the address is known good and needs no checking here.
@@ -372,10 +416,14 @@ func _on_reset_password_pressed() -> void:
 		Log.trace("Welcome: Ignoring a reset while a request is already in flight")
 		return
 
-	Log.info("Welcome: Password reset requested for %s" % email_field.text)
+	var email: String = identifier_field.text.strip_edges()
+	if PhoneNumbers.looks_like_phone(email):
+		_open_phone_reset(email)
+		return
+	Log.info("Welcome: Password reset requested for %s" % Log.mask_email(email))
 	_set_request_in_flight(true)
 	reset_password_button.disabled = true
-	var response: Dictionary = await ServerManager.reset_password(email_field.text)
+	var response: Dictionary = await ServerManager.reset_password(email)
 	if response.code != 200:
 		Log.warn("Welcome: Password reset failed with code %d" % response.code)
 		login_error.text = "RESET_PASSWORD_FAILED"
@@ -388,6 +436,36 @@ func _on_reset_password_pressed() -> void:
 	# The button stays disabled: the mail has been sent, and asking again would
 	# only send another. The switch does not: nothing is outstanding any more.
 	_set_request_in_flight(false)
+
+
+## Puts the reset by code in place of the login form, for `phone`.
+func _open_phone_reset(phone: String) -> void:
+	Log.info("Welcome: Password reset by code requested for %s" % Log.mask_phone(phone))
+	_hide_login_error()
+	login_panel.hide()
+	next_button.hide()
+	guest_button.hide()
+	toggle.disabled = true
+	# The panel has its own buttons: the column gets the strip Next stood in.
+	footer_room.add_theme_constant_override("margin_bottom", 0)
+	phone_reset_panel.open_for(phone, login_region())
+
+
+func _close_phone_reset() -> void:
+	phone_reset_panel.hide()
+	toggle.disabled = false
+	_show_tab(LOGIN_TAB)
+
+
+## Every device of the account was signed out with the change, this one included:
+## signing in with the new password is what is left to do.
+func _on_phone_password_changed() -> void:
+	Log.info("Welcome: Password changed with a code")
+	_close_phone_reset()
+	password_field.text = ""
+	login_error.text = "PASSWORD_CHANGED_SIGN_IN"
+	login_error.show()
+	displayed_error_key = "PASSWORD_CHANGED_SIGN_IN"
 
 
 # --- Guest -------------------------------------------------------------------

@@ -102,6 +102,7 @@ func try_with_local_data() -> void:
 	if device_language in Utils.SUPPORTED_LOCALES.keys():
 		teacher_settings.language = device_language
 		teacher_settings.server_language_validated = false
+		UserDataManager.apply_account_language()
 		go_to_package_download()
 		return
 	else:
