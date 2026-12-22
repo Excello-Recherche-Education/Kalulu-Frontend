@@ -662,6 +662,31 @@ func set_student_research_sharing(student_code: int, shared: bool) -> Dictionary
 	await _post_json_request("set_student_research_sharing", {"code": student_code, "shared": shared})
 	return _response()
 
+
+## Asks for the researcher's export: one ZIP of every accepted share, built in the
+## background. 202 with its id; asking while one is being built answers that one.
+func request_research_export() -> Dictionary:
+	loading_rect.show()
+	Log.info("ServerManager: Research export requested")
+	await _post_json_request("request_research_export", {})
+	return _response()
+
+
+## Where the export `export_id` stands, or the latest one for 0.
+func research_export_status(export_id: int = 0) -> Dictionary:
+	var params: Dictionary = {"id": export_id} if export_id > 0 else {}
+	await _get_request("research_export_status", params)
+	return _response()
+
+
+## A link to the file of the ready export `export_id`, valid a few minutes: opened at
+## once, and asked again for another.
+func research_export_download(export_id: int) -> Dictionary:
+	loading_rect.show()
+	Log.info("ServerManager: Download link requested for research export %d" % export_id)
+	await _get_request("research_export_download", {"id": export_id})
+	return _response()
+
 #endregion
 
 func get_language_pack_url(locale: String) -> Dictionary:

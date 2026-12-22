@@ -6,8 +6,9 @@ extends Control
 ## device and no pack behind this one: it is the account's settings and its work in
 ## one page. It says who the account is -- the name and institution educators see --
 ## and carries what the account can do: change the interface language, sign out, sign
-## out everywhere, delete the account. And it is where the researcher shares: their
-## code, the field for an educator's, the requests and the shares (ResearchSharingPanel).
+## out everywhere, delete the account. And it is where the researcher works: "Request
+## my data" and the download link (ResearchExportCard), then their code, the field for
+## an educator's, the requests and the shares (ResearchSharingPanel).
 ## The researcher terms come first: while the researcher has not accepted the ones in
 ## force, nothing else can be done.
 
@@ -24,6 +25,7 @@ const SIGNED_OUT_SCENE_PATH: String = EntryFlow.WELCOME_SCENE_PATH
 @onready var name_label: Label = %NameLabel
 @onready var institution_label: Label = %InstitutionLabel
 @onready var identifier_label: Label = %IdentifierLabel
+@onready var export_card: ResearchExportCard = %ExportCard
 @onready var sharing_panel: ResearchSharingPanel = %SharingPanel
 @onready var menu_button: Button = %MenuButton
 @onready var overflow_menu: PopupMenu = %OverflowMenu
@@ -61,6 +63,8 @@ func _refresh() -> void:
 	await _refresh_account()
 	if is_inside_tree() and UserDataManager.is_researcher():
 		await sharing_panel.refresh()
+	if is_inside_tree() and UserDataManager.is_researcher():
+		await export_card.refresh()
 
 
 ## Writes who the account is: the declared name and institution, which are what an
@@ -139,6 +143,8 @@ func _on_accept_terms_button_pressed() -> void:
 		terms_overlay.hide()
 		# What the terms held back can be read now.
 		await sharing_panel.refresh()
+		if is_inside_tree():
+			await export_card.refresh()
 		return
 	if str(body.get("error_code", "")) == "TERMS_VERSION_MISMATCH":
 		# Newer again than this app's: only an update can show them.
