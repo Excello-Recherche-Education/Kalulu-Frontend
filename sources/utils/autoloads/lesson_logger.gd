@@ -1,47 +1,43 @@
 extends Node
+## Writes the per-answer minigame logs, one line per answer as it is given.
+##
+## Into `raw_logs/` in the student's folder (RawLogStore): a subfolder, so no
+## minigame name can land on one of the student's data files, which once sent every
+## boss log onto boss.tres. The logs of earlier versions, LogResource files under
+## `logs/`, are converted once per student and language, when the student logs in.
 
-# Contains the current log resource
-var log_resources: Dictionary = {}
+## The student folders whose old logs are being converted, or have been this run.
+var _converted: Dictionary[String, bool] = {}
 
 
-func save_logs(logs: Dictionary, folder_path: String, minigame_name: String, lesson_nb: int, time: String) -> void:
-	Log.trace("LessonLogger: Saving logs for %s (lesson %d)" % [minigame_name, lesson_nb])
-	# In a folder of their own, because these are named after the minigame and the
-	# student folder also holds the data files UserDataManager keeps there. "boss"
-	# collided with its boss.tres, so from the rename of that minigame onward every
-	# boss log was dropped on the floor: the path already held a UserBossData, and
-	# loading it as a LogResource failed. Any future minigame called "progression"
-	# or "difficulty" would have gone the same way.
-	var logs_folder: String = folder_path.path_join("logs")
-	if not DirAccess.dir_exists_absolute(logs_folder):
-		var dir_error: Error = DirAccess.make_dir_recursive_absolute(logs_folder)
-		if dir_error != OK:
-			Log.error("LessonLogger: Failed to create %s. Error: %s" % [logs_folder, error_string(dir_error)])
-			return
-	var file_path: String = logs_folder.path_join(minigame_name + ".tres")
-	var log_resource: LogResource
-	if not ResourceLoader.exists(file_path):
-		Log.trace("LessonLogger: Creating new log file at " + file_path)
-		log_resource = LogResource.new()
-		var create_error: Error = ResourceSaver.save(log_resource, file_path, ResourceSaver.FLAG_COMPRESS)
-		if create_error != OK:
-			Log.error("LessonLogger: Failed to create log file %s. Error: %s" % [file_path, error_string(create_error)])
-			return
-	if not file_path in log_resources:
-		# Cast rather than assign, so something else living at this path is a clear
-		# message instead of an assignment failure three frames from the cause.
-		var loaded: Resource = ResourceLoader.load(file_path)
-		log_resource = loaded as LogResource
-		if not log_resource:
-			Log.error("LessonLogger: %s holds %s, not a LogResource; logs for %s (lesson %d) not saved"
-				% [file_path, loaded.get_class() if loaded else "nothing", minigame_name, lesson_nb])
-			return
-		log_resources[file_path] = log_resource
-	else:
-		log_resource = log_resources[file_path]
-	log_resource.add_log(lesson_nb, logs, time)
-	var save_error: Error = ResourceSaver.save(log_resource, file_path, ResourceSaver.FLAG_COMPRESS)
-	if save_error != OK:
-		Log.error("LessonLogger: Failed to save logs for %s (lesson %d). Error: %s" % [minigame_name, lesson_nb, error_string(save_error)])
+## Adds the answer `line` (RawLogFormat.answer_line) to the logs of the student whose
+## folder is `student_folder`.
+func log_answer(student_folder: String, line: Dictionary) -> void:
+	if student_folder.is_empty():
 		return
-	Log.trace("LessonLogger: Saved logs for %s (lesson %d) at %s" % [minigame_name, lesson_nb, file_path])
+	if not RawLogStore.new(student_folder).append(line):
+		Log.error("LessonLogger: An answer of %s could not be logged" % str(line.get("minigame", "?")))
+
+
+## Converts the old logs of the student whose folder is `student_folder`, once per
+## run, after a frame so the login is not held up.
+func convert_legacy_logs(student_folder: String) -> void:
+	if student_folder.is_empty() or _converted.has(student_folder):
+		return
+	_converted[student_folder] = true
+	if not _has_legacy_logs(student_folder):
+		return
+	if is_inside_tree():
+		await get_tree().process_frame
+	var converted: int = RawLogStore.new(student_folder).convert_legacy()
+	if converted > 0:
+		Log.info("LessonLogger: %d old log file(s) converted" % converted)
+
+
+static func _has_legacy_logs(student_folder: String) -> bool:
+	for minigame: String in MinigameTypes.NAMES:
+		if FileAccess.file_exists(student_folder.path_join("logs").path_join(minigame + ".tres")):
+			return true
+		if minigame != "boss" and FileAccess.file_exists(student_folder.path_join(minigame + ".tres")):
+			return true
+	return false

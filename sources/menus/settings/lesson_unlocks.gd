@@ -2,10 +2,14 @@ class_name LessonUnlocks
 extends Control
 
 signal student_deleted(code: int)
+## The educator asked to change the language of the student on screen.
+signal language_change_requested(code: int)
 
 const DEVICE_BUTTON_SCENE: PackedScene = preload("res://sources/menus/main/device_button.tscn")
 const LESSON_UNLOCK_SCENE: PackedScene = preload("res://sources/menus/settings/lesson_unlock.tscn")
 const BOSS_UNLOCK_SCENE: PackedScene = preload("res://sources/menus/settings/boss_unlock.tscn")
+## The tick that fills a box in, as on the other boxes of the settings.
+const TICK_ICON_PATH: String = "res://assets/menus/icons/done.svg"
 # One tint per device card, cycled when a teacher has more devices than colours.
 const DEVICE_COLORS: Array[Color] = [
 	Color("9670e0"),
@@ -42,6 +46,9 @@ var teacher_settings: SettingsTeacherSettings = null
 # newer than the server's and gets it pushed on the next synchronization.
 var _unlocks_on_open: Dictionary = {}
 var _highest_boss_on_open: int = 0
+## The pack the lesson rows were built from. Two packs can have as many lessons and
+## still not the same ones, so the count alone cannot tell the rows are still good.
+var _rows_locale: String = ""
 
 @onready var lessons_grid: GridContainer = %LessonsGrid
 @onready var lesson_rows_store: Node = %LessonRowsStore
@@ -51,6 +58,15 @@ var _highest_boss_on_open: int = 0
 @onready var container: GridContainer = %GridContainer
 @onready var close_button: TextureButton = %CloseButton
 @onready var delete_button: TextureButton = %DeleteButton
+@onready var language_button: Button = %LanguageButton
+@onready var scroll_container: ScrollContainer = %ScrollContainer
+@onready var pack_missing_label: Label = %PackMissingLabel
+## The student's "shared with researchers" box, ticked by default; a teacher unticks it
+## for a student whose parents refused. Not for a guest, which no researcher can reach.
+@onready var research_row: HBoxContainer = %ResearchRow
+@onready var research_shared_check: Button = %ResearchSharedCheck
+@onready var research_shared_label: Label = %ResearchSharedLabel
+@onready var research_disclaimer_label: Label = %ResearchDisclaimerLabel
 
 
 func _ready() -> void:
@@ -60,6 +76,9 @@ func _ready() -> void:
 	delete_button.self_modulate = Design.NAVY
 	name_line_edit.connect("text_submitted", _on_name_changed)
 	device_selection_container.hide()
+	pack_missing_label.hide()
+	visibility_changed.connect(_on_visibility_changed)
+	research_shared_label.gui_input.connect(_on_research_shared_label_gui_input)
 
 
 ## Builds the lesson rows ahead of any student being chosen.
@@ -73,8 +92,12 @@ func prepare_lesson_rows() -> void:
 		Log.trace("LessonUnlocks: Database closed, lesson rows will be built on first use")
 		return
 	var lessons: Array = _query_lessons()
-	if lesson_rows_store.get_child_count() != lessons.size():
+	if _rows_need_rebuilding(lessons):
 		_build_lesson_rows(lessons)
+
+
+func _rows_need_rebuilding(lessons: Array) -> bool:
+	return lesson_rows_store.get_child_count() != lessons.size() or _rows_locale != Database.language
 
 
 func _query_lessons() -> Array:
@@ -92,13 +115,14 @@ func _create_lessons() -> void:
 		return
 
 	var lessons: Array = _query_lessons()
-	if lesson_rows_store.get_child_count() != lessons.size():
+	if _rows_need_rebuilding(lessons):
 		_build_lesson_rows(lessons)
 	_apply_progression()
 
 
 func _build_lesson_rows(lessons: Array) -> void:
 	_clear_lessons_grid()
+	_rows_locale = Database.language
 	# Worked out once for the table rather than per row: which garden a lesson falls
 	# in depends on how many lessons the pack has, which is the same for all of them.
 	var distribution: Array[int] = Gardens.compute_lessons_distribution(lessons.size())
@@ -189,7 +213,23 @@ func _on_device_changed(value: int)-> void:
 
 func _on_student_changed(value: int)-> void:
 	student = value
-	progression = UserDataManager.get_student_progression_for_code(device, student)
+	var locale: String = _student_locale()
+	if locale.is_empty():
+		# No account to ask: the open pack is all there is.
+		locale = Database.language
+	_show_language(locale)
+	# The student's progression means something only inside their own pack, so the
+	# rows are built from it. A pack this device does not have yet leaves nothing to
+	# show but the notice; it comes with the next download.
+	var pack_missing: bool = not UserDataManagerClass.is_pack_installed(locale)
+	pack_missing_label.visible = pack_missing
+	scroll_container.visible = not pack_missing
+	if pack_missing:
+		Log.info("LessonUnlocks: The %s pack of student %d is not on this device" % [locale, student])
+		progression = null
+	else:
+		UserDataManager.open_pack(locale)
+		progression = UserDataManager.get_student_progression_for_code(device, student, locale)
 	if progression:
 		_unlocks_on_open = progression.unlocks.duplicate(true)
 		_highest_boss_on_open = progression.highest_boss_defeated
@@ -204,7 +244,96 @@ func _on_student_changed(value: int)-> void:
 		if student_data.code == value:
 			name_line_edit.text = student_data.name
 			break
+	_show_research_sharing()
 
+
+## Writes the student's language on its button.
+func _show_language(locale: String) -> void:
+	var language_name: String = Utils.SUPPORTED_LOCALES.get(locale, locale)
+	language_button.text = tr("STUDENT_LANGUAGE_BUTTON").format({"language": language_name})
+
+
+## The panel is the one place a student's own pack is opened outside the game, so
+## closing it, whichever way, opens the account's again.
+func _on_visibility_changed() -> void:
+	if not visible:
+		UserDataManager.open_pack(UserDataManager.get_language())
+
+
+func _on_language_button_pressed() -> void:
+	Log.trace("LessonUnlocks: Language change requested for student %d" % student)
+	language_change_requested.emit(int(student))
+
+
+## The language of the student on screen, whose saves this panel shows.
+func _student_locale() -> String:
+	if not UserDataManager.teacher_settings:
+		return ""
+	return UserDataManager.teacher_settings.get_student_locale(student)
+
+
+#region Shared with researchers
+
+## Puts the student's box in the position the server last gave it. The parents'
+## authorisation is spelled out for a teacher, whose students are other people's
+## children; a parent shares their own child's data.
+func _show_research_sharing() -> void:
+	var settings: TeacherSettings = UserDataManager.teacher_settings
+	research_row.visible = settings != null and not settings.is_guest
+	if not research_row.visible:
+		return
+	var student_data: StudentData = settings.get_student_with_code(student)
+	research_shared_check.button_pressed = student_data == null or student_data.research_shared
+	research_disclaimer_label.visible = settings.account_type == TeacherSettings.AccountType.TEACHER
+	_refresh_research_shared_check()
+
+
+func _refresh_research_shared_check() -> void:
+	research_shared_check.icon = load(TICK_ICON_PATH) as Texture2D if research_shared_check.button_pressed else null
+
+
+## Ticks or unticks the box on the server first: an unticked student must never reach
+## an export, and only the server builds them. Online only; the box goes back to where
+## it was when the server cannot be told.
+func _on_research_shared_check_pressed() -> void:
+	var shared: bool = research_shared_check.button_pressed
+	var code: int = int(student)
+	_refresh_research_shared_check()
+	research_shared_check.disabled = true
+	var res: Dictionary = await Research.api().set_student_research_sharing(code, shared)
+	if not is_inside_tree():
+		return
+	research_shared_check.disabled = false
+	var body: Dictionary = res.body if res.get("body") is Dictionary else {}
+	if int(res.get("code", 0)) != 200:
+		Log.warn("LessonUnlocks: The research box of student %d could not be set (code %d)" % [code, int(res.get("code", 0))])
+		research_shared_check.set_pressed_no_signal(not shared)
+		_refresh_research_shared_check()
+		if teacher_settings:
+			teacher_settings.report_research_sharing_failure()
+		return
+	var student_data: StudentData = UserDataManager.teacher_settings.get_student_with_code(code) \
+			if UserDataManager.teacher_settings else null
+	if student_data:
+		student_data.research_shared = body.get("research_shared", shared) == true
+		# The server moved the student's timestamp: the next synchronization finds
+		# the profile as it is, rather than pushing an older one back.
+		if body.get("updated_at") is String:
+			student_data.last_modified = body.updated_at
+		UserDataManager.save_teacher_settings()
+	Log.info("LessonUnlocks: Student %d %s researchers" % [code, "shared with" if shared else "kept from"])
+
+
+## The wording toggles the box too, so the whole line is the target.
+func _on_research_shared_label_gui_input(event: InputEvent) -> void:
+	var click: InputEventMouseButton = event as InputEventMouseButton
+	if not click or click.button_index != MOUSE_BUTTON_LEFT or not click.pressed or research_shared_check.disabled:
+		return
+	research_shared_label.accept_event()
+	research_shared_check.button_pressed = not research_shared_check.button_pressed
+	_on_research_shared_check_pressed()
+
+#endregion
 
 func _on_back_button_pressed() -> void:
 	if not progression:
@@ -218,7 +347,7 @@ func _on_back_button_pressed() -> void:
 		hide()
 		return
 	progression.last_modified = Time.get_datetime_string_from_system(true)
-	UserDataManager.save_student_progression_for_code(device, student, progression)
+	UserDataManager.save_student_progression_for_code(device, student, _student_locale(), progression)
 	Log.info("LessonUnlocks: Saved progression for student %d on device %d" % [student, device])
 	_unlocks_on_open = progression.unlocks.duplicate(true)
 	_highest_boss_on_open = progression.highest_boss_defeated
@@ -239,7 +368,7 @@ func _on_device_change_button_pressed() -> void:
 func _on_name_changed(new_name: String) -> void:
 	UserDataManager.teacher_settings.update_student_name(student, new_name)
 	teacher_settings.update_student_name(student, new_name)
-	Log.info("LessonUnlocks: Updated student %d name to %s" % [student, new_name])
+	Log.info("LessonUnlocks: Updated student %d name" % student)
 
 
 func _device_selection_refresh() -> void:

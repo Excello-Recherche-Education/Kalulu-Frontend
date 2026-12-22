@@ -324,12 +324,12 @@ func _get_elapsed_time_seconds() -> int:
 
 #region Logs
 
+## Ends this run's log: every answer is already written, as it was given.
 func _save_logs() -> void:
 	var logs_size: int = -1
 	if logs.has("answers") and logs.get("answers", []) is Array:
 		logs_size = (logs.get("answers", []) as Array).size()
-	Log.info("BaseMinigame: Saving logs for %s with %d answer(s)" % [TYPE_NAMES[minigame_name], logs_size])
-	LessonLogger.save_logs(logs, UserDataManager.get_student_folder(), TYPE_NAMES[minigame_name] as String, lesson_nb, Time.get_time_string_from_system())
+	Log.info("BaseMinigame: %s run logged with %d answer(s)" % [TYPE_NAMES[minigame_name], logs_size])
 	_reset_logs()
 
 
@@ -361,6 +361,28 @@ func _log_new_response(response: Dictionary, current_stimulus: Dictionary) -> vo
 	
 	var answers: Array = logs["answers"]
 	answers.append(response_log)
+	_write_answer(response, current_stimulus, response_log.is_right as bool, answers.size() - 1)
+
+
+## Writes the answer to the student's logs at once, so a run left halfway keeps the
+## answers given. Pack ids only: RawLogFormat maps each minigame's stimuli to them.
+func _write_answer(response: Dictionary, current_stimulus: Dictionary, is_right: bool, index: int) -> void:
+	if UserDataManager.student.is_empty():
+		return
+	var counters: Dictionary = {
+		"index": index,
+		"hints": current_number_of_hints,
+		"progression": current_progression,
+		"max_progression": max_progression,
+		"lives": current_lives,
+		"max_lives": max_number_of_lives,
+		"difficulty": difficulty,
+	}
+	if not UserDataManager.student_session_id.is_empty():
+		counters["session"] = UserDataManager.student_session_id
+	var line: Dictionary = RawLogFormat.answer_line(ClientTime.now_with_offset(true), TYPE_NAMES[minigame_name] as String,
+			lesson_nb, current_stimulus, response, is_right, counters)
+	LessonLogger.log_answer(UserDataManager.get_student_folder(), line)
 
 #endregion
 
