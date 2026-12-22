@@ -15,7 +15,21 @@ const LOOK_AND_LEARN_SLOT: int = -1
 
 static var cached_boss_gate_lessons: Array[int] = []
 static var cached_boss_gate_lessons_total: int = -1
+## The pack the cached gates were worked out from. Two packs can have the same number
+## of lessons and still put their gates in different places, so the lesson count
+## alone is not enough to tell the cache is still good.
+static var cached_boss_gate_lessons_locale: String = ""
 
+## The language pack this progression belongs to. Every lesson number in it means
+## something only inside that pack, so none of the rules below that compare it with
+## the open pack run unless the open pack is this one: checked against another
+## language's lessons, a progression would be pruned or padded into nonsense.
+##
+## Declared before `unlocks` on purpose: a saved progression is read back in
+## declaration order, and the `unlocks` setter already needs to know the language.
+## Empty on a progression saved before languages were per student, which is checked
+## against whichever pack is open, as it always was.
+@export var locale: String = ""
 @export var version: String = Utils.get_application_config_version()
 @export var unlocks: Dictionary[int, Dictionary] = {}:
 	set(value):
@@ -34,8 +48,17 @@ static var cached_boss_gate_lessons_total: int = -1
 @export var last_modified: String
 
 
-func _init() -> void:
+## `p_locale` is the pack the progression is for; a progression made for a language
+## whose pack is not the open one starts empty and is filled in once it is.
+func _init(p_locale: String = "") -> void:
+	locale = p_locale
 	init_unlocks()
+
+
+## True when the open pack is this progression's own, so its lesson numbers can be
+## checked against it.
+func is_for_open_pack() -> bool:
+	return Database.is_open and (locale.is_empty() or locale == Database.language)
 
 
 static func get_minigame_count_for_lesson(lesson_number: int) -> int:
@@ -168,6 +191,9 @@ func init_unlocks() -> void:
 		# stays a trace; ensure_data_integrity() warns for the cases that matter.
 		Log.trace("StudentProgression: Lesson database unavailable, skipping unlocks initialization.")
 		return
+	if not is_for_open_pack():
+		Log.trace("StudentProgression: %s progression while the %s pack is open, skipping unlocks initialization." % [locale, Database.language])
+		return
 	if not unlocks:
 		unlocks = {} # Triggers ensure_data_integrity(), that will fill the default values
 	else:
@@ -206,6 +232,11 @@ func ensure_data_integrity(data: Dictionary[int, Dictionary]) -> Dictionary:
 		# also runs on the progression the server just sent back, and pruning it
 		# here would destroy it silently.
 		Log.warn("StudentProgression: Lesson database unavailable, keeping progression untouched.")
+		return result
+	if not is_for_open_pack():
+		# Another language's pack is open: its lesson count says nothing about this
+		# progression, and pruning against it would destroy lessons that exist.
+		Log.trace("StudentProgression: %s progression while the %s pack is open, keeping it untouched." % [locale, Database.language])
 		return result
 	# Check for extra keys
 	for key: int in result.keys():
@@ -348,9 +379,10 @@ func ensure_data_integrity(data: Dictionary[int, Dictionary]) -> Dictionary:
 	return result
 
 
+## The lessons a boss stands after, in the open pack.
 static func get_boss_gate_lessons() -> Array[int]:
 	var total_lessons: int = Database.get_lessons_count()
-	if cached_boss_gate_lessons_total == total_lessons:
+	if cached_boss_gate_lessons_total == total_lessons and cached_boss_gate_lessons_locale == Database.language:
 		return cached_boss_gate_lessons.duplicate()
 	var gates: Array[int] = []
 	if total_lessons <= 0:
@@ -364,6 +396,7 @@ static func get_boss_gate_lessons() -> Array[int]:
 			gates.append(lesson_number)
 			last_boss_pseudowords = total_pseudowords
 	cached_boss_gate_lessons_total = total_lessons
+	cached_boss_gate_lessons_locale = Database.language
 	cached_boss_gate_lessons = gates.duplicate()
 	return gates
 
@@ -390,6 +423,9 @@ func _sanitize_highest_boss(value: int) -> int:
 	if lessons_count <= 0:
 		# Same reason as in ensure_data_integrity(): without the lesson count every
 		# real value looks out of range and would be clamped down to 1.
+		return value
+	if not is_for_open_pack():
+		# And the same again: another language's gates are not this progression's.
 		return value
 	# The final boss is not a gate lesson; beating it is recorded as (lessons count + 1).
 	# Allow that marker through instead of clamping it down to the last gate.

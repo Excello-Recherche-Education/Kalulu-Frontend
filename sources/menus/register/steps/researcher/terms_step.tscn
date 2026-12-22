@@ -1,0 +1,21 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" uid="uid://dimxdgkufgo12" path="res://sources/menus/register/steps/general_conditions_step.tscn" id="1_conditions"]
+
+[node name="ResearcherTermsStep" instance=ExtResource("1_conditions")]
+step_name = "researcher_terms"
+
+[node name="Title" parent="." index="2"]
+text = "RESEARCHER_TERMS"
+
+[node name="ConditionsLabel" parent="PanelContainer/QuestionContainer/VBoxContainer" index="0"]
+text = "RESEARCHER_TERMS_TEXT"
+
+[node name="AcceptLabel" parent="PanelContainer/QuestionContainer/VBoxContainer/AcceptContainer/AcceptRow" index="1"]
+text = "ACCEPT_RESEARCHER_TERMS"
+
+[node name="AcceptError" parent="PanelContainer/QuestionContainer/VBoxContainer/AcceptContainer" index="1"]
+text = "ACCEPT_RESEARCHER_TERMS_ERROR"
+
+[node name="ValidateButton" parent="RightMargin/RightContainer" index="0"]
+text = "VALIDATE"
