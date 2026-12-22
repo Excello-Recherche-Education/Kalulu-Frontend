@@ -3,7 +3,8 @@ extends Node
 ## Measures how much research data a student produces on a device, before choosing
 ## what to sync and with what limits. Reports, per student folder:
 ##
-## - the per-answer minigame logs (`logs/<minigame>.tres`, written by LessonLogger),
+## - the per-answer minigame logs of versions before the JSON Lines logs
+##   (`logs/<minigame>.tres`, written by LessonLogger then),
 ##   as stored and gzip-compressed, and re-encoded as the JSON Lines a sync would
 ##   upload, raw and gzip-compressed;
 ## - the boss sessions (`boss.tres`), difficulty (`difficulty.tres`) and speeches
@@ -20,8 +21,8 @@ extends Node
 ##
 ##   --root <folder>      the user data folder to measure (default: user://)
 ##   --sizes-only         bytes only; do not parse any file
-##   --synthetic <folder> first write a synthetic student into <folder> through
-##                        LessonLogger, the code path the game uses, then measure it
+##   --synthetic <folder> first write a synthetic student into <folder>, in the
+##                        old log format, then measure it
 ##   --days <n>           synthetic: active days (default 5, one school week)
 ##   --lessons <n>        synthetic: lessons played per active day (default 1)
 ##   --answers <n>        synthetic: answers per minigame session (default 8)
@@ -29,7 +30,7 @@ extends Node
 const DATA_FILES: PackedStringArray = ["boss.tres", "difficulty.tres", "speeches.tres", "progression.tres",
 		"remediation.tres", "confusion_matrix.tres"]
 const SECONDS_PER_DAY: float = 86400.0
-## The minigames a lesson can hold, as LessonLogger names their files.
+## The minigames a lesson can hold, as the old logs named their files.
 const SYNTHETIC_MINIGAMES: PackedStringArray = ["crabs", "parakeets", "monkey", "caterpillar", "frog",
 		"turtles", "ants", "penguin", "jellyfish"]
 
@@ -286,7 +287,6 @@ func _date(unix_time: int) -> String:
 func _write_synthetic_student(root: String, days: int, lessons: int, answers: int) -> void:
 	var folder: String = root.path_join("synthetic_account").path_join("1").path_join("fr_FR").path_join("101")
 	DirAccess.make_dir_recursive_absolute(folder)
-	var logger: Node = (Engine.get_main_loop() as SceneTree).root.get_node("LessonLogger")
 	var boss: UserBossData = UserBossData.new()
 	var speeches: UserSpeeches = UserSpeeches.new()
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -299,7 +299,7 @@ func _write_synthetic_student(root: String, days: int, lessons: int, answers: in
 				var minigame: String = SYNTHETIC_MINIGAMES[minigame_index % SYNTHETIC_MINIGAMES.size()]
 				minigame_index += 1
 				var time: String = "%02d:%02d:%02d" % [9 + lesson, 10 * game + day % 10, rng.randi_range(0, 59)]
-				logger.call("save_logs", _synthetic_logs(minigame, answers, lesson_nb, rng), folder, minigame, lesson_nb, time)
+				_write_old_log(folder, minigame, _synthetic_logs(minigame, answers, lesson_nb, rng), lesson_nb, time)
 			for speech: int in 2:
 				speeches.add_speech("lesson_%d_speech_%d" % [lesson_nb, speech])
 			if lesson_nb % 4 == 0:
@@ -307,13 +307,28 @@ func _write_synthetic_student(root: String, days: int, lessons: int, answers: in
 				for answer: int in 20:
 					boss.add_answer(session, rng.randf() < 0.5, rng.randi_range(3, 8), rng.randi_range(600, 4000), rng.randf() < 0.8)
 				boss.finish_session(session, true)
-				logger.call("save_logs", _synthetic_logs("boss", 20, lesson_nb, rng), folder, "boss", lesson_nb,
+				_write_old_log(folder, "boss", _synthetic_logs("boss", 20, lesson_nb, rng), lesson_nb,
 						"%02d:45:%02d" % [9 + lesson, day])
 			lesson_nb += 1
 	ResourceSaver.save(boss, folder.path_join("boss.tres"))
 	ResourceSaver.save(speeches, folder.path_join("speeches.tres"))
 	print("Synthetic student written: %d day(s), %d lesson(s) a day, %d answer(s) per minigame session"
 			% [days, lessons, answers])
+
+
+## Adds an entry to `logs/<minigame>.tres` as versions before the JSON Lines logs wrote
+## it, the format this tool measures: the whole file rewritten each time.
+func _write_old_log(folder: String, minigame: String, entry: Dictionary, lesson_nb: int, time: String) -> void:
+	var logs_folder: String = folder.path_join("logs")
+	DirAccess.make_dir_recursive_absolute(logs_folder)
+	var path: String = logs_folder.path_join(minigame + ".tres")
+	var log_resource: LogResource = null
+	if FileAccess.file_exists(path):
+		log_resource = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as LogResource
+	if log_resource == null:
+		log_resource = LogResource.new()
+	log_resource.add_log(lesson_nb, entry, time)
+	ResourceSaver.save(log_resource, path, ResourceSaver.FLAG_COMPRESS)
 
 
 func _synthetic_logs(minigame: String, count: int, lesson_nb: int, rng: RandomNumberGenerator) -> Dictionary:

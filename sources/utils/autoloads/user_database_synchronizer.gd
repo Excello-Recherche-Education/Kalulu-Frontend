@@ -877,6 +877,8 @@ func synchronize() -> void:
 		UserDataManager._save_device_settings()
 		UserDataManager.save_teacher_settings()
 	stop_sync(true)
+	# The server answers: the logs can go too, behind everything else.
+	UserDataManager.upload_raw_logs()
 
 ## The students whose records can go: on this device and on the server alike.
 static func _record_codes(need_update_students: Dictionary[int, Dictionary]) -> Array[int]:

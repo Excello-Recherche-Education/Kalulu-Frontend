@@ -71,10 +71,11 @@ maximum from the code, and use the audit to confirm it.
 ## Measuring the data a student produces
 
 `measure_log_volume.tscn` reports, per student folder of a user data folder, the
-size of what is kept on the device only today: the per-answer minigame logs
-(`logs/<minigame>.tres`, LessonLogger), and the boss sessions, difficulty and
+size of what versions before the synchronized logs kept on the device only: the
+per-answer minigame logs (`logs/<minigame>.tres`, written by LessonLogger until it
+moved to JSON Lines in `raw_logs/`), and the boss sessions, difficulty and
 speeches heard. Sizes come as stored and gzip-compressed, and the logs also
-re-encoded as the JSON Lines a sync would upload.
+re-encoded as JSON Lines.
 
 ```bash
 godot --headless --path . res://tools/measure_log_volume.tscn -- --root <user data folder> --sizes-only

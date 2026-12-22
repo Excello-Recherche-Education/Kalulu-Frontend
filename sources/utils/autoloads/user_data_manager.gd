@@ -70,6 +70,8 @@ var now: int
 var last_time: int = 0
 var real_delta: int
 var user_database_synchronizer: UserDatabaseSynchronizer = UserDatabaseSynchronizer.new()
+## Uploads the per-answer logs after each synchronization that worked.
+var raw_log_uploader: RawLogUploader = RawLogUploader.new()
 ## Set when the server ended this device's session (end_server_session), so the
 ## welcome screen says why it is asking to sign in again. Cleared once said.
 var session_lost: bool = false
@@ -77,6 +79,8 @@ var session_lost: bool = false
 
 func _ready() -> void:
 	Log.info("UserDataManager initialization")
+	raw_log_uploader.name = "RawLogUploader"
+	add_child(raw_log_uploader)
 	(ServerManager as ServerManagerClass).session_ended.connect(end_server_session)
 	# Before the account is loaded, so it is loaded from where it now lives.
 	_complete_pending_registration()
@@ -152,6 +156,14 @@ func _process(_delta: float) -> void:
 			user_database_synchronizer.synchronize()
 
 #region synchronization
+
+## Uploads the per-answer logs waiting on this device, in the background. Nothing for
+## a guest, which no server knows.
+func upload_raw_logs() -> void:
+	if teacher_settings == null or is_guest() or not raw_log_uploader.is_inside_tree():
+		return
+	raw_log_uploader.run_pass()
+
 
 func start_synchronization_timer() -> void:
 	if not synchronization_timer_running:
@@ -521,6 +533,9 @@ func login_student(code: String) -> bool:
 				student_locale = locale
 				student = code
 				_start_student_session()
+				# With the student's pack open: the old logs name words by their text,
+				# which only that pack turns into ids.
+				LessonLogger.convert_legacy_logs(get_student_folder())
 				Log.info("UserDataManager: Student %s logged in" % code)
 				return true
 	

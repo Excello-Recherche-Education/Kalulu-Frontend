@@ -60,6 +60,3 @@ func test_a_synthetic_student_is_measured() -> void:
 	assert_gt(report["logs_raw"], report["logs_gzip"])
 	assert_gt(report["jsonl_raw"], report["jsonl_gzip"])
 	assert_gt(report["jsonl_gzip"], 0)
-	for path: String in LessonLogger.log_resources.keys():
-		if path.begins_with(ROOT):
-			LessonLogger.log_resources.erase(path)
