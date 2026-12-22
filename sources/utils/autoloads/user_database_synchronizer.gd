@@ -9,6 +9,17 @@ enum UpdateNeeded {
 	DELETE_SERVER
 }
 
+## The five kinds of a student's data the server keeps per language, by the name of
+## their section in /pull_sync_status, with the field /pull_timestamps gives their
+## last change in.
+const SECTION_TIMESTAMP_FIELDS: Dictionary[String, String] = {
+	"progression": "progression_last_modified",
+	"remediation_gp": "gp_remediation_last_modified",
+	"remediation_syllables": "syllables_remediation_last_modified",
+	"remediation_words": "words_remediation_last_modified",
+	"confusion_matrix_gp": "confusion_matrix_gp_last_modified",
+}
+
 var synchronizing: bool = false
 # Set when synchronize() gave up because the language pack was not installed yet.
 # The login screen picks this up once the pack is in place, so a teacher who has
@@ -48,6 +59,34 @@ func _check_internet() -> bool:
 	set_loading_bar_text("SYNCHRONIZATION_ERROR_NO_INTERNET")
 	stop_sync()
 	return false
+
+
+## Sends the language of each student of a guest that has just become an account,
+## once. Returns false when the synchronization must stop: reading the server's
+## languages back before they reached it would put every student on the account's.
+##
+## A refusal (4xx) is not retried: the student then takes the server's language, and
+## their saves in this one stay on the device for when the educator puts them back.
+func _send_student_languages() -> bool:
+	var settings: TeacherSettings = UserDataManager.teacher_settings
+	if not settings.student_languages_to_send:
+		return true
+	for student_data: StudentData in settings.get_all_students_data():
+		var locale: String = settings.locale_of(student_data)
+		if locale == settings.language:
+			continue
+		var res: Dictionary = await (ServerManager as ServerManagerClass).set_student_language(student_data.code, locale)
+		if res.code == 200:
+			continue
+		if res.code == 0 or res.code >= 500:
+			Log.warn("UserDatabaseSynchronizer: Cannot send student %d's language yet (code %d). Canceling synchronization." % [student_data.code, res.code])
+			set_loading_bar_text("SYNCHRONIZATION_ERROR_NO_SERVER")
+			stop_sync()
+			return false
+		Log.error("UserDatabaseSynchronizer: The server refused %s for student %d (code %d)" % [locale, student_data.code, res.code])
+	settings.student_languages_to_send = false
+	UserDataManager.save_teacher_settings()
+	return true
 
 
 func _pull_timestamps() -> Dictionary:
@@ -91,149 +130,207 @@ func _compute_update_needed(local_unix_time: int, server_unix_time: int) -> Upda
 	return UpdateNeeded.FROM_SERVER
 
 
+## What /pull_timestamps says the server holds of each student, per language: locale
+## -> section -> unix time of its last change, 0 when it has no data of that kind.
+##
+## Each student lists every language they have data in on the server, plus their
+## current one. A student with no `languages` -- a server from before languages were
+## per student -- gets their top-level timestamps, which are their current language's.
+func _server_language_timestamps(student_dic: Dictionary) -> Dictionary[String, Dictionary]:
+	var result: Dictionary[String, Dictionary] = {}
+	var languages: Variant = student_dic.get("languages")
+	if languages is Dictionary:
+		for locale: Variant in (languages as Dictionary).keys():
+			var sections: Variant = (languages as Dictionary)[locale]
+			if not (locale is String) or not _is_known_locale(locale as String) or not (sections is Dictionary):
+				Log.warn("UserDatabaseSynchronizer: Skipping the server's timestamps for an unknown language: %s" % str(locale).left(16))
+				continue
+			result[locale as String] = _section_timestamps(sections as Dictionary)
+		return result
+	var code: int = int(student_dic.get("code", 0))
+	var current: String = TeacherSettings._valid_locale(student_dic.get("locale"))
+	if current.is_empty():
+		current = UserDataManager.teacher_settings.get_student_locale(code)
+	if current.is_empty():
+		return result
+	Log.warn("UserDatabaseSynchronizer: The server gave no languages for student %d, reading its timestamps as %s's" % [code, current])
+	result[current] = _section_timestamps(student_dic)
+	return result
+
+
+## section -> unix time of the field naming its last change in `fields`, 0 when it is
+## null or missing.
+func _section_timestamps(fields: Dictionary) -> Dictionary:
+	var times: Dictionary = {}
+	for section: String in SECTION_TIMESTAMP_FIELDS.keys():
+		var value: Variant = fields.get(SECTION_TIMESTAMP_FIELDS[section])
+		times[section] = _unix_time(value as String) if value is String else 0
+	return times
+
+
+static func _unix_time(datetime: String) -> int:
+	if datetime.is_empty():
+		return 0
+	return Time.get_unix_time_from_datetime_string(datetime)
+
+
+## Whether `locale` is written as the server writes a language's key, `ll_CC`.
+## Anything else the server would skip, and so does this side.
+static func _is_known_locale(locale: String) -> bool:
+	return UserDataManagerClass.is_locale_code(locale)
+
+
+## Gives each student of this device the language the server has for them.
+##
+## The server's is the only one that counts: it changes through /set_student_language
+## alone, which the settings call before changing a student's language here. Returns
+## whether anything changed, so the settings get saved.
+func _adopt_server_locales(response_body: Dictionary) -> bool:
+	var changed: bool = false
+	var students: Variant = response_body.get("students")
+	if not (students is Array):
+		return false
+	for item: Variant in students as Array:
+		if not (item is Dictionary):
+			continue
+		var student_dic: Dictionary = item
+		var locale: String = TeacherSettings._valid_locale(student_dic.get("locale"))
+		if locale.is_empty() or not student_dic.has("code"):
+			continue
+		var student_data: StudentData = UserDataManager.teacher_settings.get_student_with_code(int(student_dic.code))
+		if student_data != null and student_data.locale != locale:
+			Log.info("UserDatabaseSynchronizer: Student %d plays in %s, from the server" % [student_data.code, locale])
+			student_data.locale = locale
+			changed = true
+	return changed
+
+
+## What each student needs, compared with what the server holds.
+##
+## code -> {"data": UpdateNeeded for the profile, "languages": {locale -> {section ->
+## UpdateNeeded}}}. The languages compared are the ones the server lists for the
+## student, the ones this device has saves in, and the student's current one; a
+## language the server does not list holds nothing there, so whatever this device has
+## in it goes up.
 func _determine_students_update(response_body: Dictionary, need_update_user: UpdateNeeded) -> Dictionary:
 	var need_update_students: Dictionary[int, Dictionary] = {}
-	if not response_body.has("students"):
-		Log.trace("UserDatabaseSynchronizer: Cannot get last_modified from user. Canceling synchronization.")
+	if not (response_body.get("students") is Array):
+		Log.trace("UserDatabaseSynchronizer: Cannot get the students from the server's timestamps. Canceling synchronization.")
 		set_loading_bar_text("SYNCHRONIZATION_ERROR")
 		stop_sync()
 		return {}
-	var students_timestamps: Array[Dictionary] = []
-	for item: Dictionary in response_body.students:
-		students_timestamps.append(item)
-	for student_dic: Dictionary in students_timestamps:
-		if not student_dic.has("code"):
+	for item: Variant in response_body.students as Array:
+		if not (item is Dictionary) or not (item as Dictionary).has("code"):
 			continue
-		var code_to_check: int = student_dic.code
+		var student_dic: Dictionary = item
+		var code_to_check: int = int(student_dic.code)
 		var server_student_unix_time: int = -1
-		if student_dic.has("updated_at"):
-			server_student_unix_time = Time.get_unix_time_from_datetime_string(student_dic.updated_at as String)
+		if student_dic.get("updated_at") is String:
+			server_student_unix_time = _unix_time(student_dic.updated_at as String)
 		else:
 			Log.warn("UserDatabaseSynchronizer: Student %d received from server has no timestamp" % code_to_check)
-		
-		var server_student_progression_unix_time: int = -1
-		if student_dic.has("progression_last_modified"):
-			if student_dic.progression_last_modified != null and student_dic.progression_last_modified is String:
-				server_student_progression_unix_time = Time.get_unix_time_from_datetime_string(student_dic.progression_last_modified as String)
-			else:
-				server_student_progression_unix_time = 0
-		
-		var server_student_remediation_gp_unix_time: int = -1
-		if student_dic.has("gp_remediation_last_modified"):
-			if student_dic.gp_remediation_last_modified != null and student_dic.gp_remediation_last_modified is String:
-				server_student_remediation_gp_unix_time = Time.get_unix_time_from_datetime_string(student_dic.gp_remediation_last_modified as String)
-			else:
-				server_student_remediation_gp_unix_time = 0
-		var server_student_remediation_syllables_unix_time: int = -1
-		if student_dic.has("syllables_remediation_last_modified"):
-			if student_dic.syllables_remediation_last_modified != null and student_dic.syllables_remediation_last_modified is String:
-				server_student_remediation_syllables_unix_time = Time.get_unix_time_from_datetime_string(student_dic.syllables_remediation_last_modified as String)
-			else:
-				server_student_remediation_syllables_unix_time = 0
-		var server_student_remediation_words_unix_time: int = -1
-		if student_dic.has("words_remediation_last_modified"):
-			if student_dic.words_remediation_last_modified != null and student_dic.words_remediation_last_modified is String:
-				server_student_remediation_words_unix_time = Time.get_unix_time_from_datetime_string(student_dic.words_remediation_last_modified as String)
-			else:
-				server_student_remediation_words_unix_time = 0
-		
-		var server_student_confusion_matrix_gp_unix_time: int = -1
-		if student_dic.has("confusion_matrix_gp_last_modified"):
-			if student_dic.confusion_matrix_gp_last_modified != null and student_dic.confusion_matrix_gp_last_modified is String:
-				server_student_confusion_matrix_gp_unix_time = Time.get_unix_time_from_datetime_string(student_dic.confusion_matrix_gp_last_modified as String)
-			else:
-				server_student_confusion_matrix_gp_unix_time = 0
-		
-		var found: bool = false
-		need_update_students[code_to_check] = {}
-		var student_updates: Dictionary = need_update_students[code_to_check]
-		for device: int in UserDataManager.teacher_settings.students.keys():
-			var students_in_device: Array[StudentData] = UserDataManager.teacher_settings.students[device]
-			for student_data: StudentData in students_in_device:
-				if student_data.code == code_to_check:
-					found = true
-					
-					# Synchronize student data
-					var local_student_unix_time: int = Time.get_unix_time_from_datetime_string(student_data.last_modified)
-					student_updates["data"] = _compute_update_needed(local_student_unix_time, server_student_unix_time)
-					if student_updates["data"] == UpdateNeeded.NOTHING:
-						Log.trace("UserDatabaseSynchronizer: Student %d data timestamp is the same in local and on server. No synchronization necessary" % code_to_check)
-					
-					# Synchronize student progression
-					var student_progression: StudentProgression = UserDataManager.get_student_progression_for_code(device, code_to_check)
-					if not student_progression:
-						Log.error("UserDatabaseSynchronizer: Cannot get student progression. Canceling synchronization.")
-						set_loading_bar_text("SYNCHRONIZATION_ERROR")
-						stop_sync()
-						return {}
-					var local_student_progression_unix_time: int = Time.get_unix_time_from_datetime_string(student_progression.last_modified)
-					student_updates["progression"] = _compute_update_needed(local_student_progression_unix_time, server_student_progression_unix_time)
-					if student_updates["progression"] == UpdateNeeded.NOTHING:
-						Log.trace("UserDatabaseSynchronizer: Student %d progression data timestamp is the same in local and on server. No synchronization necessary" % code_to_check)
-					
-					# Synchronize student remediation
-					var student_remediation: UserRemediation = UserDataManager.get_student_remediation_data(code_to_check)
-					if student_remediation != null:
-						var local_student_gp_remediation_unix_time: int = Time.get_unix_time_from_datetime_string(student_remediation.gp_last_modified)
-						student_updates["remediation_gp"] = _compute_update_needed(local_student_gp_remediation_unix_time, server_student_remediation_gp_unix_time)
-						if student_updates["remediation_gp"] == UpdateNeeded.NOTHING:
-							Log.trace("UserDatabaseSynchronizer: Student %d GP remediation data timestamp is the same in local and on server. No synchronization necessary" % code_to_check)
-						
-						var local_student_syllables_remediation_unix_time: int = Time.get_unix_time_from_datetime_string(student_remediation.syllables_last_modified)
-						student_updates["remediation_syllables"] = _compute_update_needed(local_student_syllables_remediation_unix_time, server_student_remediation_syllables_unix_time)
-						if student_updates["remediation_syllables"] == UpdateNeeded.NOTHING:
-							Log.trace("UserDatabaseSynchronizer: Student %d syllables remediation data timestamp is the same in local and on server. No synchronization necessary" % code_to_check)
-						
-						var local_student_words_remediation_unix_time: int = Time.get_unix_time_from_datetime_string(student_remediation.words_last_modified)
-						student_updates["remediation_words"] = _compute_update_needed(local_student_words_remediation_unix_time, server_student_remediation_words_unix_time)
-						if student_updates["remediation_words"] == UpdateNeeded.NOTHING:
-							Log.trace("UserDatabaseSynchronizer: Student %d words remediation data timestamp is the same in local and on server. No synchronization necessary" % code_to_check)
-					else:
-						# No local remediation file (fresh install): pull whatever the
-						# server has, like the confusion matrix does below. Without
-						# this the remediation scores are never restored after a wipe.
-						if server_student_remediation_gp_unix_time > 0:
-							student_updates["remediation_gp"] = UpdateNeeded.FROM_SERVER
-						if server_student_remediation_syllables_unix_time > 0:
-							student_updates["remediation_syllables"] = UpdateNeeded.FROM_SERVER
-						if server_student_remediation_words_unix_time > 0:
-							student_updates["remediation_words"] = UpdateNeeded.FROM_SERVER
+		var server_languages: Dictionary[String, Dictionary] = _server_language_timestamps(student_dic)
 
-					# Synchronize student confusion matrix
-					var student_confusion_matrix: UserConfusionMatrix = UserDataManager.get_student_confusion_matrix_data(code_to_check)
-					if student_confusion_matrix != null:
-						var local_student_gp_confusion_matrix_unix_time: int = Time.get_unix_time_from_datetime_string(student_confusion_matrix.gp_last_modified)
-						student_updates["confusion_matrix_gp"] = _compute_update_needed(local_student_gp_confusion_matrix_unix_time, server_student_confusion_matrix_gp_unix_time)
-						if student_updates["confusion_matrix_gp"] == UpdateNeeded.NOTHING:
-							Log.trace("UserDatabaseSynchronizer: Student %d GP confusion matrix data timestamp is the same in local and on server. No synchronization necessary" % code_to_check)
-					else:
-						if server_student_confusion_matrix_gp_unix_time > 0:
-							student_updates["confusion_matrix_gp"] = UpdateNeeded.FROM_SERVER
-					
-					break
-			if found:
-				break
-		if not found:
+		var student_updates: Dictionary = {}
+		need_update_students[code_to_check] = student_updates
+		var student_data: StudentData = UserDataManager.teacher_settings.get_student_with_code(code_to_check)
+		if student_data == null:
 			if need_update_user == UpdateNeeded.FROM_SERVER:
-				need_update_students[code_to_check]["data"] = UpdateNeeded.FROM_SERVER
+				# New on this device: its profile, and everything the server has of it.
+				student_updates["data"] = UpdateNeeded.FROM_SERVER
+				student_updates["languages"] = _new_student_language_updates(server_languages)
 			elif need_update_user == UpdateNeeded.FROM_LOCAL:
-				need_update_students[code_to_check]["data"] = UpdateNeeded.DELETE_SERVER
+				student_updates["data"] = UpdateNeeded.DELETE_SERVER
 			else:
 				Log.warn("UserDatabaseSynchronizer: Student %d not found in local, but user doesn't need to be updated...this is theoretically not possible" % code_to_check)
+			continue
 
-	for device: int in UserDataManager.teacher_settings.students.keys():
-		var students_in_device: Array[StudentData] = UserDataManager.teacher_settings.students[device]
-		for student_data: StudentData in students_in_device:
-			if not need_update_students.has(student_data.code):
-				if need_update_user == UpdateNeeded.FROM_SERVER:
-					need_update_students[student_data.code] = {}
-					need_update_students[student_data.code]["data"] = UpdateNeeded.DELETE_LOCAL
-				elif need_update_user == UpdateNeeded.FROM_LOCAL:
-					need_update_students[student_data.code] = {}
-					need_update_students[student_data.code]["data"] = UpdateNeeded.FROM_LOCAL
-				else:
-					Log.warn("UserDatabaseSynchronizer: Student %d not found in server, but user doesn't need to be updated...this is theoretically not possible" % student_data.code)
+		var device: int = UserDataManager.teacher_settings.get_student_device(code_to_check)
+		student_updates["data"] = _compute_update_needed(_unix_time(student_data.last_modified), server_student_unix_time)
+		if student_updates["data"] == UpdateNeeded.NOTHING:
+			Log.trace("UserDatabaseSynchronizer: Student %d data timestamp is the same in local and on server. No synchronization necessary" % code_to_check)
+
+		var locales: Array[String] = []
+		for locale: String in server_languages.keys():
+			locales.append(locale)
+		for locale: String in UserDataManager.get_student_locales_on_disk(code_to_check):
+			if not locales.has(locale):
+				locales.append(locale)
+		var current_locale: String = UserDataManager.teacher_settings.locale_of(student_data)
+		if _is_known_locale(current_locale) and not locales.has(current_locale):
+			locales.append(current_locale)
+		var language_updates: Dictionary[String, Dictionary] = {}
+		for locale: String in locales:
+			var server_times: Dictionary = server_languages.get(locale, _section_timestamps({}))
+			var updates: Dictionary = _language_updates(device, code_to_check, locale, server_times)
+			if not updates.is_empty():
+				language_updates[locale] = updates
+		student_updates["languages"] = language_updates
+
+	for student_data: StudentData in UserDataManager.teacher_settings.get_all_students_data():
+		if not need_update_students.has(student_data.code):
+			if need_update_user == UpdateNeeded.FROM_SERVER:
+				need_update_students[student_data.code] = {"data": UpdateNeeded.DELETE_LOCAL}
+			elif need_update_user == UpdateNeeded.FROM_LOCAL:
+				need_update_students[student_data.code] = {"data": UpdateNeeded.FROM_LOCAL}
+			else:
+				Log.warn("UserDatabaseSynchronizer: Student %d not found in server, but user doesn't need to be updated...this is theoretically not possible" % student_data.code)
 	return need_update_students
+
+
+## For a student this device does not have yet: every section the server has data in.
+func _new_student_language_updates(server_languages: Dictionary[String, Dictionary]) -> Dictionary[String, Dictionary]:
+	var language_updates: Dictionary[String, Dictionary] = {}
+	for locale: String in server_languages.keys():
+		var updates: Dictionary = {}
+		for section: String in SECTION_TIMESTAMP_FIELDS.keys():
+			if int(server_languages[locale].get(section, 0)) > 0:
+				updates[section] = UpdateNeeded.FROM_SERVER
+		if not updates.is_empty():
+			language_updates[locale] = updates
+	return language_updates
+
+
+## section -> UpdateNeeded for `code`'s data in `locale`, against the server's times.
+## Only the sections where something has to move are in it.
+func _language_updates(device: int, code: int, locale: String, server_times: Dictionary) -> Dictionary:
+	var updates: Dictionary = {}
+	var student_progression: StudentProgression = UserDataManager.get_student_progression_for_code(device, code, locale)
+	if student_progression == null:
+		Log.warn("UserDatabaseSynchronizer: No progression of student %d in %s to compare" % [code, locale])
+	else:
+		updates["progression"] = _compute_update_needed(_unix_time(student_progression.last_modified), int(server_times.progression))
+
+	var student_remediation: UserRemediation = UserDataManager.get_student_remediation_data(code, locale)
+	for section: String in ["remediation_gp", "remediation_syllables", "remediation_words"]:
+		if student_remediation != null:
+			updates[section] = _compute_update_needed(_unix_time(_remediation_last_modified(student_remediation, section)), int(server_times[section]))
+		elif int(server_times[section]) > 0:
+			# No local remediation file (fresh install): pull whatever the server has.
+			# Without this the remediation scores are never restored after a wipe.
+			updates[section] = UpdateNeeded.FROM_SERVER
+
+	var student_confusion_matrix: UserConfusionMatrix = UserDataManager.get_student_confusion_matrix_data(code, locale)
+	if student_confusion_matrix != null:
+		updates["confusion_matrix_gp"] = _compute_update_needed(_unix_time(student_confusion_matrix.gp_last_modified), int(server_times.confusion_matrix_gp))
+	elif int(server_times.confusion_matrix_gp) > 0:
+		updates["confusion_matrix_gp"] = UpdateNeeded.FROM_SERVER
+
+	for section: String in updates.keys():
+		if updates[section] == UpdateNeeded.NOTHING:
+			updates.erase(section)
+	if updates.is_empty():
+		Log.trace("UserDatabaseSynchronizer: Student %d data in %s is the same in local and on server" % [code, locale])
+	return updates
+
+
+static func _remediation_last_modified(remediation: UserRemediation, section: String) -> String:
+	match section:
+		"remediation_syllables":
+			return remediation.syllables_last_modified
+		"remediation_words":
+			return remediation.words_last_modified
+	return remediation.gp_last_modified
 
 
 func _build_message_to_server(need_update_user: UpdateNeeded, need_update_students: Dictionary[int, Dictionary]) -> Dictionary:
@@ -282,88 +379,17 @@ func _build_message_to_server(need_update_user: UpdateNeeded, need_update_studen
 
 			elif student_update == UpdateNeeded.FROM_SERVER:
 				student_block["need_update"] = true
-		
-		var student_progression: StudentProgression = UserDataManager.get_student_progression_for_code(0, student_code)
-		if student_progression == null:
-			Log.trace("Cannot find progression data for student %s" % str(student_code))
-		elif student_entry.has("progression"):
-			var progression_block: Dictionary = {}
-			if student_entry.progression == UpdateNeeded.FROM_LOCAL:
-				progression_block =	{
-										"version": student_progression.version,
-										"unlocked": student_progression.unlocks,
-										"highest_boss_defeated": student_progression.highest_boss_defeated,
-										"updated_at": student_progression.last_modified
-									}
-			elif student_entry.progression == UpdateNeeded.FROM_SERVER:
-				progression_block = {"need_update": true}
-			elif student_entry.progression == UpdateNeeded.DELETE_SERVER:
-				progression_block = {"delete": true}
-			
-			if progression_block.size() > 0:
-				student_block["progression"] = progression_block
-		
-		var student_remediation: UserRemediation = UserDataManager.get_student_remediation_data(student_code)
-		if student_entry.has("remediation_gp"):
-			var gp_remediation_block: Dictionary = {}
-			if student_entry.remediation_gp == UpdateNeeded.FROM_LOCAL:
-				var tuple_list: Array = []
-				for key: int in student_remediation.gps_scores.keys():
-					tuple_list.append([key, student_remediation.gps_scores[key]])
-				gp_remediation_block = {"score_remediation": tuple_list, "updated_at": student_remediation.gp_last_modified}
-			elif student_entry.remediation_gp == UpdateNeeded.FROM_SERVER:
-				gp_remediation_block = {"need_update": true}
-			elif student_entry.remediation_gp == UpdateNeeded.DELETE_SERVER:
-				gp_remediation_block = {"delete": true}
 
-			if gp_remediation_block.size() > 0:
-				student_block["remediation_gp"] = gp_remediation_block
-		
-		if student_entry.has("remediation_syllables"):
-			var syllables_remediation_block: Dictionary = {}
-			if student_entry.remediation_syllables == UpdateNeeded.FROM_LOCAL:
-				var tuple_list: Array = []
-				for key: int in student_remediation.syllables_scores.keys():
-					tuple_list.append([key, student_remediation.syllables_scores[key]])
-				syllables_remediation_block = {"score_remediation": tuple_list, "updated_at": student_remediation.syllables_last_modified}
-			elif student_entry.remediation_syllables == UpdateNeeded.FROM_SERVER:
-				syllables_remediation_block = {"need_update": true}
-			elif student_entry.remediation_syllables == UpdateNeeded.DELETE_SERVER:
-				syllables_remediation_block = {"delete": true}
-
-			if syllables_remediation_block.size() > 0:
-				student_block["remediation_syllables"] = syllables_remediation_block
-		
-		if student_entry.has("remediation_words"):
-			var words_remediation_block: Dictionary = {}
-			if student_entry.remediation_words == UpdateNeeded.FROM_LOCAL:
-				var tuple_list: Array = []
-				for key: int in student_remediation.words_scores.keys():
-					tuple_list.append([key, student_remediation.words_scores[key]])
-				words_remediation_block = {"score_remediation": tuple_list, "updated_at": student_remediation.words_last_modified}
-			elif student_entry.remediation_words == UpdateNeeded.FROM_SERVER:
-				words_remediation_block = {"need_update": true}
-			elif student_entry.remediation_words == UpdateNeeded.DELETE_SERVER:
-				words_remediation_block = {"delete": true}
-
-			if words_remediation_block.size() > 0:
-				student_block["remediation_words"] = words_remediation_block
-
-		var student_confusion_matrix: UserConfusionMatrix = UserDataManager.get_student_confusion_matrix_data(student_code)
-		if student_entry.has("confusion_matrix_gp"):
-			var gp_confusion_matrix_block: Dictionary = {}
-			if student_entry.confusion_matrix_gp == UpdateNeeded.FROM_LOCAL:
-				var tuple_list: Array = []
-				for key: int in student_confusion_matrix.gp_scores.keys():
-					tuple_list.append([key, student_confusion_matrix.gp_scores[key]])
-				gp_confusion_matrix_block = {"confusion_matrix": tuple_list, "updated_at": student_confusion_matrix.gp_last_modified}
-			elif student_entry.confusion_matrix_gp == UpdateNeeded.FROM_SERVER:
-				gp_confusion_matrix_block = {"need_update": true}
-			elif student_entry.confusion_matrix_gp == UpdateNeeded.DELETE_SERVER:
-				gp_confusion_matrix_block = {"delete": true}
-
-			if gp_confusion_matrix_block.size() > 0:
-				student_block["confusion_matrix_gp"] = gp_confusion_matrix_block
+		# Every data section goes under languages.<locale>, never at the top level,
+		# where the server would read it as the student's current language's.
+		var languages_block: Dictionary = {}
+		var language_updates: Dictionary = student_entry.get("languages", {})
+		for locale: String in language_updates.keys():
+			var language_block: Dictionary = _build_language_block(student_code, locale, language_updates[locale] as Dictionary)
+			if not language_block.is_empty():
+				languages_block[locale] = language_block
+		if not languages_block.is_empty():
+			student_block["languages"] = languages_block
 
 		if student_block.size() > 0:
 			message_to_server["students"][student_code] = student_block
@@ -372,6 +398,60 @@ func _build_message_to_server(need_update_user: UpdateNeeded, need_update_studen
 		message_to_server.erase("students")
 
 	return message_to_server
+
+
+## The sections of `student_code` in `locale` for /pull_sync_status: this device's
+## data where it is newer, a request for the server's where that one is.
+func _build_language_block(student_code: int, locale: String, updates: Dictionary) -> Dictionary:
+	var block: Dictionary = {}
+	for section: String in updates.keys():
+		var update: UpdateNeeded = updates[section]
+		if update == UpdateNeeded.FROM_SERVER:
+			block[section] = {"need_update": true}
+		elif update == UpdateNeeded.DELETE_SERVER:
+			block[section] = {"delete": true}
+		elif update == UpdateNeeded.FROM_LOCAL:
+			var pushed: Dictionary = _local_section(student_code, locale, section)
+			if not pushed.is_empty():
+				block[section] = pushed
+	return block
+
+
+## This device's `section` of `student_code` in `locale`, as the server takes it.
+func _local_section(student_code: int, locale: String, section: String) -> Dictionary:
+	match section:
+		"progression":
+			var student_progression: StudentProgression = UserDataManager.get_student_progression_for_code(0, student_code, locale)
+			if student_progression == null:
+				return {}
+			return {
+				"version": student_progression.version,
+				"unlocked": student_progression.unlocks,
+				"highest_boss_defeated": student_progression.highest_boss_defeated,
+				"updated_at": student_progression.last_modified
+			}
+		"remediation_gp", "remediation_syllables", "remediation_words":
+			var student_remediation: UserRemediation = UserDataManager.get_student_remediation_data(student_code, locale)
+			if student_remediation == null:
+				return {}
+			var scores: Dictionary = student_remediation.gps_scores
+			if section == "remediation_syllables":
+				scores = student_remediation.syllables_scores
+			elif section == "remediation_words":
+				scores = student_remediation.words_scores
+			var tuple_list: Array = []
+			for key: int in scores.keys():
+				tuple_list.append([key, scores[key]])
+			return {"score_remediation": tuple_list, "updated_at": _remediation_last_modified(student_remediation, section)}
+		"confusion_matrix_gp":
+			var student_confusion_matrix: UserConfusionMatrix = UserDataManager.get_student_confusion_matrix_data(student_code, locale)
+			if student_confusion_matrix == null:
+				return {}
+			var tuple_list: Array = []
+			for key: int in student_confusion_matrix.gp_scores.keys():
+				tuple_list.append([key, student_confusion_matrix.gp_scores[key]])
+			return {"confusion_matrix": tuple_list, "updated_at": student_confusion_matrix.gp_last_modified}
+	return {}
 
 
 func _send_instructions(message_to_server: Dictionary) -> Dictionary:
@@ -412,56 +492,91 @@ func _apply_server_response(response_body: Dictionary) -> void:
 		var response_students: Dictionary = response_body.students
 		for response_student_code: String in response_students.keys():
 			var response_student_data: Dictionary = response_students[response_student_code]
+			var student_code: int = int(response_student_code)
+			# The profile first: a student new to this device has to exist before its
+			# data can be filed under one of its devices.
 			if validate_student_data(response_student_data):
-				UserDataManager.teacher_settings.set_data_student_with_code(int(response_student_code), int(response_student_data.device_id as float), response_student_data.name as String, int(response_student_data.age as float), response_student_data.updated_at as String)
-			if response_student_data.has("progression") and _is_valid_progression_payload(response_student_data.progression):
-				# Cleaning data because of JSON parsing changing types int / float / string
-				var received_unlock_data: Dictionary = response_student_data.progression.unlocked as Dictionary
-				var new_unlock_data: Dictionary[int, Dictionary] = {}
-				for key_lesson: Variant in received_unlock_data.keys():
-					var key_lesson_int: int = int(str(key_lesson)) if str(key_lesson).is_valid_int() else -1
-					if key_lesson_int == -1:
-						Log.error("UserDatabaseSynchronizer: Received invalid key for lesson: %s" % str(key_lesson))
-						continue
-					var lesson_data: Variant = received_unlock_data[key_lesson]
-					if not _is_valid_unlock_entry(lesson_data):
-						Log.error("UserDatabaseSynchronizer: Skipping malformed unlock data received from server for lesson %d" % key_lesson_int)
-						continue
-					var lesson_dict: Dictionary = lesson_data
-					new_unlock_data[key_lesson_int] = {"games": [], "look_and_learn": int(lesson_dict.look_and_learn as float)}
-					for game_result: Variant in lesson_dict.games as Array:
-						(new_unlock_data[key_lesson_int]["games"] as Array).push_back(int(game_result as float))
-					new_unlock_data[key_lesson_int].merge({"last_duration": PackedInt32Array(lesson_dict.last_duration as Array)})
-					new_unlock_data[key_lesson_int].merge({"total_duration": PackedInt32Array(lesson_dict.total_duration as Array)})
-				var highest_boss_defeated: int = -1
-				if (response_student_data.progression as Dictionary).has("highest_boss_defeated"):
-					highest_boss_defeated = int(response_student_data.progression.highest_boss_defeated as float)
-				UserDataManager.set_student_progression_data(int(response_student_code), response_student_data.progression.version as String, new_unlock_data, response_student_data.progression.updated_at as String, highest_boss_defeated)
-			if response_student_data.has("remediation_gp") and (response_student_data.remediation_gp as Dictionary).has("score_remediation") and (response_student_data.remediation_gp as Dictionary).has("updated_at"):
-				var new_gp_scores: Dictionary[int, int] = {}
-				if _parse_score_remediation(response_student_data.remediation_gp.score_remediation, "GP", new_gp_scores):
-					UserDataManager.set_student_remediation_gp_data(int(response_student_code), new_gp_scores, response_student_data.remediation_gp.updated_at as String)
-			if response_student_data.has("remediation_syllables") and (response_student_data.remediation_syllables as Dictionary).has("score_remediation") and (response_student_data.remediation_syllables as Dictionary).has("updated_at"):
-				var new_syllables_scores: Dictionary[int, int] = {}
-				if _parse_score_remediation(response_student_data.remediation_syllables.score_remediation, "syllables", new_syllables_scores):
-					UserDataManager.set_student_remediation_syllables_data(int(response_student_code), new_syllables_scores, response_student_data.remediation_syllables.updated_at as String)
-			if response_student_data.has("remediation_words") and (response_student_data.remediation_words as Dictionary).has("score_remediation") and (response_student_data.remediation_words as Dictionary).has("updated_at"):
-				var new_words_scores: Dictionary[int, int] = {}
-				if _parse_score_remediation(response_student_data.remediation_words.score_remediation, "words", new_words_scores):
-					UserDataManager.set_student_remediation_words_data(int(response_student_code), new_words_scores, response_student_data.remediation_words.updated_at as String)
-			if response_student_data.has("confusion_matrix_gp") and (response_student_data.confusion_matrix_gp as Dictionary).has("confusion_matrix") and (response_student_data.confusion_matrix_gp as Dictionary).has("updated_at"):
-				var received_matrix: Variant = response_student_data.confusion_matrix_gp.confusion_matrix
-				if not (received_matrix is Array):
-					Log.warn("UserDatabaseSynchronizer: Received GP confusion matrix is not an array: %s" % str(received_matrix))
-				else:
-					var new_confusion_matrix_gp: Dictionary[int, PackedInt32Array] = {}
-					for entry: Variant in received_matrix as Array:
-						if not _is_valid_confusion_entry(entry):
-							Log.warn("UserDatabaseSynchronizer: Skipping malformed GP confusion matrix entry received from server: %s" % str(entry))
-							continue
-						var pair: Array = entry
-						new_confusion_matrix_gp[int(pair[0] as float)] = PackedInt32Array(pair[1] as Array)
-					UserDataManager.set_student_confusion_matrix_gp_data(int(response_student_code), new_confusion_matrix_gp, response_student_data.confusion_matrix_gp.updated_at as String)
+				UserDataManager.teacher_settings.set_data_student_with_code(student_code, int(response_student_data.device_id as float), response_student_data.name as String, int(response_student_data.age as float), response_student_data.updated_at as String, str(response_student_data.get("locale", "")))
+			for section: String in SECTION_TIMESTAMP_FIELDS.keys():
+				if response_student_data.has(section):
+					Log.warn("UserDatabaseSynchronizer: Ignoring a top-level %s for student %d: each language's data comes under its own locale" % [section, student_code])
+			var languages: Variant = response_student_data.get("languages")
+			if not (languages is Dictionary):
+				continue
+			for locale: Variant in (languages as Dictionary).keys():
+				var sections: Variant = (languages as Dictionary)[locale]
+				if not (locale is String) or not _is_known_locale(locale as String) or not (sections is Dictionary):
+					Log.warn("UserDatabaseSynchronizer: Skipping data in an unknown language for student %d" % student_code)
+					continue
+				_apply_language_data(student_code, locale as String, sections as Dictionary)
+
+
+## Stores what the server sent of `student_code` in `locale`, in that language's saves.
+func _apply_language_data(student_code: int, locale: String, sections: Dictionary) -> void:
+	if sections.has("progression") and _is_valid_progression_payload(sections.progression):
+		var progression: Dictionary = sections.progression
+		if not (progression.updated_at is String):
+			# What the server answers for a language it has no progression in.
+			Log.trace("UserDatabaseSynchronizer: No progression of student %d in %s on the server" % [student_code, locale])
+		else:
+			# Cleaning data because of JSON parsing changing types int / float / string
+			var received_unlock_data: Dictionary = progression.unlocked as Dictionary
+			var new_unlock_data: Dictionary[int, Dictionary] = {}
+			for key_lesson: Variant in received_unlock_data.keys():
+				var key_lesson_int: int = int(str(key_lesson)) if str(key_lesson).is_valid_int() else -1
+				if key_lesson_int == -1:
+					Log.error("UserDatabaseSynchronizer: Received invalid key for lesson: %s" % str(key_lesson))
+					continue
+				var lesson_data: Variant = received_unlock_data[key_lesson]
+				if not _is_valid_unlock_entry(lesson_data):
+					Log.error("UserDatabaseSynchronizer: Skipping malformed unlock data received from server for lesson %d" % key_lesson_int)
+					continue
+				var lesson_dict: Dictionary = lesson_data
+				new_unlock_data[key_lesson_int] = {"games": [], "look_and_learn": int(lesson_dict.look_and_learn as float)}
+				for game_result: Variant in lesson_dict.games as Array:
+					(new_unlock_data[key_lesson_int]["games"] as Array).push_back(int(game_result as float))
+				new_unlock_data[key_lesson_int].merge({"last_duration": PackedInt32Array(lesson_dict.last_duration as Array)})
+				new_unlock_data[key_lesson_int].merge({"total_duration": PackedInt32Array(lesson_dict.total_duration as Array)})
+			var highest_boss_defeated: int = -1
+			if progression.has("highest_boss_defeated"):
+				highest_boss_defeated = int(progression.highest_boss_defeated as float)
+			UserDataManager.set_student_progression_data(student_code, locale, str(progression.version), new_unlock_data, progression.updated_at as String, highest_boss_defeated)
+	if _has_section_data(sections, "remediation_gp", "score_remediation"):
+		var new_gp_scores: Dictionary[int, int] = {}
+		if _parse_score_remediation(sections.remediation_gp.score_remediation, "GP", new_gp_scores):
+			UserDataManager.set_student_remediation_gp_data(student_code, locale, new_gp_scores, sections.remediation_gp.updated_at as String)
+	if _has_section_data(sections, "remediation_syllables", "score_remediation"):
+		var new_syllables_scores: Dictionary[int, int] = {}
+		if _parse_score_remediation(sections.remediation_syllables.score_remediation, "syllables", new_syllables_scores):
+			UserDataManager.set_student_remediation_syllables_data(student_code, locale, new_syllables_scores, sections.remediation_syllables.updated_at as String)
+	if _has_section_data(sections, "remediation_words", "score_remediation"):
+		var new_words_scores: Dictionary[int, int] = {}
+		if _parse_score_remediation(sections.remediation_words.score_remediation, "words", new_words_scores):
+			UserDataManager.set_student_remediation_words_data(student_code, locale, new_words_scores, sections.remediation_words.updated_at as String)
+	if _has_section_data(sections, "confusion_matrix_gp", "confusion_matrix"):
+		var received_matrix: Variant = sections.confusion_matrix_gp.confusion_matrix
+		if not (received_matrix is Array):
+			Log.warn("UserDatabaseSynchronizer: Received GP confusion matrix is not an array")
+		else:
+			var new_confusion_matrix_gp: Dictionary[int, PackedInt32Array] = {}
+			for entry: Variant in received_matrix as Array:
+				if not _is_valid_confusion_entry(entry):
+					Log.warn("UserDatabaseSynchronizer: Skipping malformed GP confusion matrix entry received from server")
+					continue
+				var pair: Array = entry
+				new_confusion_matrix_gp[int(pair[0] as float)] = PackedInt32Array(pair[1] as Array)
+			UserDataManager.set_student_confusion_matrix_gp_data(student_code, locale, new_confusion_matrix_gp, sections.confusion_matrix_gp.updated_at as String)
+
+
+## Whether `sections` has a `section` carrying `field` and a timestamp. One the server
+## has no data for comes back with `"updated_at": null`: storing it would only stamp
+## nothing on an empty file.
+static func _has_section_data(sections: Dictionary, section: String, field: String) -> bool:
+	var value: Variant = sections.get(section)
+	if not (value is Dictionary):
+		return false
+	var dictionary: Dictionary = value
+	return dictionary.has(field) and dictionary.get("updated_at") is String
 
 
 func synchronize() -> void:
@@ -490,6 +605,9 @@ func synchronize() -> void:
 	if not await _check_internet():
 		return
 
+	if not await _send_student_languages():
+		return
+
 	var response_body: Dictionary = await _pull_timestamps()
 	if response_body.is_empty():
 		return
@@ -499,6 +617,7 @@ func synchronize() -> void:
 		Log.trace("UserDatabaseSynchronizer: User data timestamp is the same in local and on server. No synchronization necessary")
 	if not synchronizing:
 		return
+	var locales_changed: bool = _adopt_server_locales(response_body)
 	var need_update_students: Dictionary[int, Dictionary] = _determine_students_update(response_body, need_update_user)
 	if not synchronizing:
 		return
@@ -513,7 +632,7 @@ func synchronize() -> void:
 		_apply_server_response(server_response)
 
 	await set_loading_bar_progression(99.0)
-	if message_to_server.keys().size() > 0:
+	if message_to_server.keys().size() > 0 or locales_changed:
 		UserDataManager._save_device_settings()
 		UserDataManager.save_teacher_settings()
 	stop_sync(true)

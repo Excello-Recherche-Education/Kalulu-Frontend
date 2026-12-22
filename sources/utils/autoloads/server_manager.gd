@@ -2,6 +2,12 @@ class_name ServerManagerClass
 extends CanvasLayer
 
 signal request_completed(success: bool, code: int, body: Dictionary)
+## The server no longer takes this device's tokens: revoked, invalid, or a refresh
+## that failed. `reason` is the server's error_code. UserDataManager signs the device
+## out of the server on it.
+signal session_ended(reason: String)
+## A refresh has finished, for a request that was waiting on the one in flight.
+signal refresh_finished(refreshed: bool)
 signal internet_check_completed(has_access: bool)
 
 ## What stopped a request that never reached the server.
@@ -50,6 +56,12 @@ const INTERNET_CHECK_URL: String = "https://google.com"
 const PROXY_AUTH_REQUIRED_CODE: int = 407
 ## The route the diagnostic probes ask for: no parameters, no token, a fixed answer.
 const HEALTH_ROUTE: String = "health"
+## Sent with every request to the API, so the server can tell which app it is talking
+## to: an old 3.x app keeps the old behaviour, a newer one gets the new routes. The
+## backend reads exactly these names. Never sent to another host: a presigned S3
+## download carries no header of ours (see app_identity_headers()).
+const APP_VERSION_HEADER: String = "X-Kalulu-App-Version"
+const PLATFORM_HEADER: String = "X-Kalulu-Platform"
 ## What /health answers with, and therefore how our own reply is told from a block page.
 const HEALTH_ANSWER_MARKER: String = "\"status\""
 ## Long enough for a slow school line, short enough not to sit on a dead one. The
@@ -100,10 +112,21 @@ const HTTP_RESULT_NAMES: Dictionary[int, String] = {
 ## which registering a guest uses to claim an account it created on an attempt whose
 ## answer was lost. Every other route acts on an account the server has never heard
 ## of for a guest.
-const GUEST_ROUTES: PackedStringArray = ["language", "checkemail", "register", "login"]
+const GUEST_ROUTES: PackedStringArray = ["language", "checkemail", "check_identifier", "register", "login"]
 ## What a refused guest request answers, in place of the server's 401. Not 401: a
 ## caller reading that as "the account is gone" would sign the guest out.
 const GUEST_REFUSED_CODE: int = 403
+## The routes that take no access token: signing in and registering, their checks,
+## the password resets, and the token routes themselves. Nothing is refreshed before
+## them, and their 401s are about what was typed, never about the session.
+const SESSION_FREE_ROUTES: PackedStringArray = ["checkemail", "check_identifier", "register", "login",
+		"forgot", "refresh", "logout", "attestation_challenge", "request_reset_code", "reset_with_code"]
+## The 401s that mean the device's session is over (identity contract, "What the app
+## does on a 401"). TOKEN_EXPIRED is not one: it is refreshed, and the request sent again.
+const SESSION_OVER_CODES: PackedStringArray = ["TOKEN_REVOKED", "TOKEN_INVALID", "TOKEN_MISSING", "REFRESH_TOKEN_INVALID"]
+## How long before its expiry an access token is refreshed, saving the round trip of
+## a refused request.
+const REFRESH_AHEAD_SECONDS: int = 60
 
 # Response from the last request
 var success: bool
@@ -147,6 +170,16 @@ var system_proxy: Dictionary = {}
 ## Whether that lookup has happened. Kept apart from the result, which is empty both
 ## before it runs and when it finds nothing.
 var system_proxy_lookup_done: bool = false
+## True while a /refresh is in flight. One at a time: each refresh token is good once,
+## and a second request with the same one would read as stolen and sign the device out.
+var refreshing: bool = false
+var _last_refresh_ok: bool = false
+## Set once this run found the server has no /refresh (a server from before expiring
+## tokens), so a 3.x token is not offered for exchange on every request.
+var legacy_exchange_unavailable: bool = false
+## What sends a /refresh when set: a stand-in a test puts there, since a refresh must
+## never reach a real server from the tests. Unset, it is `_post_json_now`.
+var refresh_sender: Callable = Callable()
 
 @onready var internet_check: HTTPRequest = $InternetCheck
 @onready var http_request: HTTPRequest = $HTTPRequest
@@ -327,7 +360,7 @@ func system_proxy_reaches_server() -> bool:
 	add_child(probe)
 	Log.trace("ServerManager: Trying the machine's own proxy %s:%d" % [
 			system_proxy["host"], system_proxy["port"]])
-	var started: Error = probe.request(environment_url + HEALTH_ROUTE)
+	var started: Error = probe.request(environment_url + HEALTH_ROUTE, app_identity_headers())
 	if started != OK:
 		Log.warn("ServerManager: Could not start the proxy probe. Error: %s" % error_string(started))
 		probe.queue_free()
@@ -405,34 +438,80 @@ func first_login_student() -> void:
 	await _post_json_request("submit_student_session", {"student_id": UserDataManager.student})
 
 
+## The 3.x check of an email address. The app asks /check_identifier; this stays for
+## the integration test, which runs against servers that may not have it yet.
 func check_email(email: String) -> Dictionary:
 	loading_rect.show()
 	await _get_request("checkemail", {"mail": email})
 	return _response()
 
 
+## Whether `identifier` -- an email, or a phone number typed in the country `region`
+## (an ISO 3166 code, "" for one typed with its "+") -- is free to register. The answer
+## gives it normalised, as /register will store it, and written for people.
+func check_identifier(identifier: String, region: String = "") -> Dictionary:
+	loading_rect.show()
+	var data: Dictionary = {"identifier": identifier}
+	if not region.is_empty():
+		data["region"] = region
+	await _post_json_request("check_identifier", data)
+	return _response()
+
+
 func register(data: Dictionary) -> Dictionary:
 	loading_rect.show()
-	if data.has("email"):
-		Log.info("ServerManager: Registration request initiated for email %s" % str(data.email))
-	else:
-		Log.error("ServerManager: Registration request cancelled: email not provided")
+	var identifier: String = str(data.get("email", data.get("phone", "")))
+	if identifier.is_empty():
+		Log.error("ServerManager: Registration request cancelled: neither an email nor a phone provided")
 		reset_result()
 		return _response()
+	Log.info("ServerManager: Registration request initiated for %s" % Log.mask_identifier(identifier))
 	await _post_json_request("register", data)
 	return _response()
 
 
-func login(mail: String, password: String) -> Dictionary:
+## Signs in with an email address or a phone number. `region` is the country picked
+## next to the field, for a number typed without its "+"; the server ignores it for
+## an email.
+func login(identifier: String, password: String, region: String = "") -> Dictionary:
 	loading_rect.show()
-	Log.info("ServerManager: Login request initiated for email %s" % mail)
-	await _post_json_request("login", {"mail": mail, "password": password})
+	Log.info("ServerManager: Login request initiated for %s" % Log.mask_identifier(identifier))
+	var data: Dictionary = {"identifier": identifier, "password": password}
+	if "@" in identifier:
+		# What a server from before phone accounts reads, which the next one accepts too.
+		data["mail"] = identifier
+	elif not region.is_empty():
+		data["region"] = region
+	await _post_json_request("login", data)
 	return _response()
 
 
 func reset_password(mail: String) -> Dictionary:
-	Log.info("ServerManager: Password reset requested for email %s" % mail)
+	Log.info("ServerManager: Password reset requested for %s" % Log.mask_email(mail))
 	await _post_json_request("forgot", {"email": mail})
+	return _response()
+
+
+## Signs this device out of the server: its refresh token, and every earlier one of
+## the same sign-in, stop working. Possession of the refresh token is enough, so it
+## works with an expired access token. With `all_devices`, signs out every device of
+## the account, this one included; that needs a valid access token.
+func logout(all_devices: bool = false) -> Dictionary:
+	loading_rect.show()
+	var settings: TeacherSettings = UserDataManager.teacher_settings
+	if all_devices:
+		Log.warn("ServerManager: Sign-out of every device requested")
+		await _in_session("logout_all_devices", func() -> void: await _post_json_now("logout", {"all_devices": true}))
+	else:
+		var refresh_token: String = settings.refresh_token if settings else ""
+		if refresh_token.is_empty():
+			# A 3.x token, or none: nothing on the server to revoke for this device alone.
+			reset_result()
+			code = 200
+			success = true
+			loading_rect.hide()
+			return _response()
+		await _post_json_now("logout", {"refresh_token": refresh_token})
 	return _response()
 
 
@@ -487,20 +566,130 @@ func get_user_language() -> Dictionary:
 	return _response()
 
 
-func set_user_language(language: String) -> Dictionary:
-	var data: Dictionary = {"language": language}
-	await _post_request("set_language", data)
+## Sets the account's language, the one new students start in. Erases nothing.
+## `apply_to_students` moves every student of the account to it as well; without it
+## each keeps their own.
+func set_user_language(language: String, apply_to_students: bool = false) -> Dictionary:
+	loading_rect.show()
+	Log.info("ServerManager: Set language request initiated for %s (students moved: %s)" % [language, str(apply_to_students)])
+	await _post_json_request("set_language", {"language": language, "apply_to_students": apply_to_students})
 	return _response()
 
 
-func reset_language(language: String) -> Dictionary:
+## Puts the student `code` on `locale`, on the server. Nothing of theirs is erased,
+## in any language. Online only: there is no queue for it.
+func set_student_language(student_code: int, locale: String) -> Dictionary:
 	loading_rect.show()
-	Log.warn("ServerManager: Reset language request initiated for %s" % language)
-	var data: Dictionary = {"language": language}
-	await _post_request("reset_language", data)
+	Log.info("ServerManager: Set student language request initiated for code %d, %s" % [student_code, locale])
+	await _post_json_request("set_student_language", {"code": student_code, "locale": locale})
 	return _response()
 
 #region Sender functions
+
+func _get_request(uri: String, params: Dictionary) -> void:
+	await _in_session(uri, func() -> void: await _get_now(uri, params))
+
+
+func _post_request(uri: String, params: Dictionary) -> void:
+	await _in_session(uri, func() -> void: await _post_now(uri, params))
+
+
+func _post_json_request(uri: String, data: Dictionary) -> void:
+	await _in_session(uri, func() -> void: await _post_json_now(uri, data))
+
+
+func _delete_request(uri: String, params: Dictionary = {}) -> void:
+	await _in_session(uri, func() -> void: await _delete_now(uri, params))
+
+
+## Sends a request with the device's session kept alive around it: the 3.x token
+## exchanged once, the access token refreshed shortly before it expires, and a
+## request refused with TOKEN_EXPIRED refreshed and sent again, once. A refusal that
+## means the session is over ends it (session_ended).
+func _in_session(uri: String, send: Callable) -> void:
+	var in_session: bool = not uri in SESSION_FREE_ROUTES and _has_session()
+	if in_session:
+		await _keep_session_fresh()
+	await send.call()
+	if not in_session or code != 401:
+		return
+	var error_code: String = _error_code()
+	if error_code == "TOKEN_EXPIRED":
+		Log.info("ServerManager: The access token expired; refreshing it and sending '%s' again" % uri)
+		if not await refresh_session():
+			# The refresh's own answer stands: no connection reads as no connection,
+			# and a refused refresh has ended the session already.
+			return
+		await send.call()
+		error_code = _error_code() if code == 401 else ""
+	if code == 401 and error_code in SESSION_OVER_CODES:
+		_end_session(error_code)
+
+
+func _has_session() -> bool:
+	var settings: TeacherSettings = UserDataManager.teacher_settings
+	return settings != null and not settings.is_guest and not settings.token.is_empty()
+
+
+func _error_code() -> String:
+	return str(json.get("error_code", "")) if json is Dictionary else ""
+
+
+## Exchanges a 3.x token for a pair the first time, and refreshes an access token
+## that is about to expire.
+func _keep_session_fresh() -> void:
+	var settings: TeacherSettings = UserDataManager.teacher_settings
+	if settings.refresh_token.is_empty():
+		if not legacy_exchange_unavailable:
+			await refresh_session()
+		return
+	if settings.token_expires_at.is_empty():
+		return
+	var expires: int = Time.get_unix_time_from_datetime_string(settings.token_expires_at)
+	if expires - REFRESH_AHEAD_SECONDS <= int(Time.get_unix_time_from_system()):
+		await refresh_session()
+
+
+## Gets a new access token and the next refresh token, and stores both before
+## anything else can use the old ones. Without a refresh token -- an account signed
+## in by a 3.x version -- the 3.x token is exchanged instead, once. Returns whether
+## the device has a fresh token now. Only one refresh runs at a time; a caller that
+## comes while one is in flight waits for it.
+func refresh_session() -> bool:
+	if refreshing:
+		await refresh_finished
+		return _last_refresh_ok
+	var settings: TeacherSettings = UserDataManager.teacher_settings
+	if settings == null or settings.token.is_empty():
+		return false
+	refreshing = true
+	var exchanging: bool = settings.refresh_token.is_empty()
+	var body: Dictionary = {} if exchanging else {"refresh_token": settings.refresh_token}
+	var sender: Callable = refresh_sender if refresh_sender.is_valid() else _post_json_now
+	await sender.call("refresh", body)
+	var answer: Dictionary = json if json is Dictionary else {}
+	_last_refresh_ok = code == 200 and answer.get("token") is String and answer.get("refresh_token") is String
+	if _last_refresh_ok:
+		settings.take_tokens(answer)
+		UserDataManager.save_teacher_settings()
+		Log.info("ServerManager: %s" % ("3.x token exchanged for a refreshable pair" if exchanging else "Access token refreshed"))
+	elif code == 401:
+		_end_session(str(answer.get("error_code", "REFRESH_TOKEN_INVALID")))
+	elif exchanging and code in [403, 404]:
+		# A server from before expiring tokens: the 3.x token is all there is.
+		legacy_exchange_unavailable = true
+		Log.info("ServerManager: The server exchanges no tokens (code %d); keeping the 3.x token" % code)
+	else:
+		Log.warn("ServerManager: Could not refresh the access token (code %d); the session is kept" % code)
+	refreshing = false
+	refresh_finished.emit(_last_refresh_ok)
+	return _last_refresh_ok
+
+
+func _end_session(reason: String) -> void:
+	Log.warn("ServerManager: The server ended this device's session (%s)" % reason)
+	session_ended.emit(reason)
+
 
 ## Stops a guest's request to an account route before it leaves the device.
 ##
@@ -711,7 +900,7 @@ func probe_without_certificate_check() -> Dictionary:
 	add_child(probe)
 	var url: String = environment_url + HEALTH_ROUTE
 	Log.trace("ServerManager: Retrying %s without certificate verification, for diagnosis only" % url)
-	var started: Error = probe.request(url)
+	var started: Error = probe.request(url, app_identity_headers())
 	if started != OK:
 		Log.warn("ServerManager: Could not start the unverified retry. Error: %s" % error_string(started))
 		probe.queue_free()
@@ -862,22 +1051,80 @@ func _create_uri_with_parameters(uri: String, params: Dictionary) -> String:
 		query_parts.append("%s=%s" % [encoded_key, encoded_value])
 
 	var full_uri: String = uri + "?" + "&".join(query_parts)
-	if not params.has("password"):
-		Log.trace("ServerManager: Encoded URI = %s" % full_uri)
-	else:
+	if params.has("password"):
 		Log.warn("ServerManager: A password should probably not be sent as URI parameter")
 	return full_uri
 
 
+## The headers that say which app is calling: its version (`config/version`, e.g.
+## 3.1.7) and its platform (`OS.get_name()`: Android, iOS, macOS, Windows, Linux, Web).
+##
+## Only for the API host. The language pack comes from S3 through a presigned URL,
+## and nothing is added to that request: S3 refuses an x-amz-* header the signature
+## does not cover, and in a browser any custom header turns the download into a CORS
+## preflight the bucket would have to allow.
+static func app_identity_headers() -> PackedStringArray:
+	var version: String = str(ProjectSettings.get_setting("application/config/version", ""))
+	return PackedStringArray([
+		"%s: %s" % [APP_VERSION_HEADER, version.strip_edges()],
+		"%s: %s" % [PLATFORM_HEADER, OS.get_name()],
+	])
+
+
 func _create_request_headers(content_type_json: bool = false) -> PackedStringArray:
-	var headers: PackedStringArray = []
+	var headers: PackedStringArray = app_identity_headers()
 	var teacher_settings: TeacherSettings = UserDataManager.teacher_settings
 	if teacher_settings and teacher_settings.token:
 		headers.append("Authorization: Bearer " + teacher_settings.token)
 	if content_type_json:
 		headers.append("Content-Type: application/json")
-	Log.trace("ServerManager: Create Header: " + str(headers))
+	Log.trace("ServerManager: Create Header: " + describe_headers(headers))
 	return headers
+
+
+## The minutes a refusal's `retry_after` (seconds, on every 429 and on some 503s)
+## asks to wait, at least one.
+static func minutes_to_wait(body: Dictionary) -> int:
+	var seconds: Variant = body.get("retry_after")
+	if not (seconds is int or seconds is float):
+		return 1
+	return maxi(1, ceili(float(seconds) / 60.0))
+
+
+## The header names only: the Authorization header carries the account's token.
+static func describe_headers(headers: PackedStringArray) -> String:
+	var names: PackedStringArray = []
+	for header: String in headers:
+		names.append(header.get_slice(":", 0).strip_edges())
+	return "[%s]" % ", ".join(names)
+
+
+## The keys of a request's parameters, never their values: requests carry emails,
+## passwords, children's names and ages.
+static func describe_keys(data: Dictionary) -> String:
+	var keys: PackedStringArray = []
+	for key: Variant in data.keys():
+		keys.append(str(key))
+	return "[%s]" % ", ".join(keys)
+
+
+## What a response body may say in the log: its size and shape, and for an error
+## the server's own "error" / "message" text. Never the body itself, which holds
+## the account's email and token, and every student's name.
+static func describe_body(str_body: String, result: Variant) -> String:
+	var description: String = "%d bytes" % str_body.to_utf8_buffer().size()
+	if result is Dictionary:
+		var dictionary: Dictionary = result as Dictionary
+		description += ", keys %s" % describe_keys(dictionary)
+		for field: String in ["error", "message"]:
+			var value: Variant = dictionary.get(field)
+			if value is String:
+				description += ", %s = \"%s\"" % [field, (value as String).left(200)]
+	elif result is Array:
+		description += ", array of %d" % (result as Array).size()
+	else:
+		description += ", not JSON"
+	return description
 
 
 func _response() -> Dictionary:
@@ -889,54 +1136,45 @@ func _response() -> Dictionary:
 	return res
 
 
-func _get_request(uri: String, params: Dictionary) -> void:
+func _get_now(uri: String, params: Dictionary) -> void:
 	reset_result()
 	if _refused_for_guest(uri):
 		return
 	var headers: PackedStringArray = _create_request_headers()
-	if params.has("password"):
-		Log.trace("ServerManager: Sending GET request.\n    URI = %s\n    Parameters not logged because it contains a password." % uri)
-	else:
-		Log.trace("ServerManager: Sending GET request.\n    URI = %s\n    Parameters = %s" % [uri, params])
+	Log.trace("ServerManager: Sending GET request.\n    URI = %s\n    Parameter keys = %s" % [uri, describe_keys(params)])
 	var req_url: String = _create_uri_with_parameters(environment_url + uri, params)
 	var request_error: Error = http_request.request(req_url, headers)
 	if request_error == OK:
 		await request_completed
 	else:
-		Log.error("ServerManager: Error sending GET request to %s. Error: %s" % [req_url, error_string(request_error)])
+		Log.error("ServerManager: Error sending GET request to %s. Error: %s" % [uri, error_string(request_error)])
 		code = 500
 		json = {message = "Internal Server Error"}
 
 
-func _post_request(uri: String, params: Dictionary) -> void:
+func _post_now(uri: String, params: Dictionary) -> void:
 	reset_result()
 	if _refused_for_guest(uri):
 		return
 	var url: String = _create_uri_with_parameters(environment_url + uri, params)
 	var headers: PackedStringArray = _create_request_headers()
-	if params.has("password"):
-		Log.trace("ServerManager: Sending POST request.\n    URI = %s\n    Parameters not logged because it contains a password." % uri)
-	else:
-		Log.trace("ServerManager: Sending POST request.\n    URI = %s\n    Parameters = %s" % [uri, params])
+	Log.trace("ServerManager: Sending POST request.\n    URI = %s\n    Parameter keys = %s" % [uri, describe_keys(params)])
 	var request_error: Error = http_request.request(url, headers, HTTPClient.METHOD_POST, "")
 	if request_error == OK:
 		await request_completed
 	else:
-		Log.error("ServerManager: Error sending POST request to %s. Error: %s" % [url, error_string(request_error)])
+		Log.error("ServerManager: Error sending POST request to %s. Error: %s" % [uri, error_string(request_error)])
 		code = 500
 		json = {message = "Internal Server Error"}
 
 
-func _post_json_request(uri: String, data: Dictionary) -> void:
+func _post_json_now(uri: String, data: Dictionary) -> void:
 	reset_result()
 	if _refused_for_guest(uri):
 		return
 	var req: String = environment_url + uri
 	var headers: PackedStringArray = _create_request_headers(true)
-	if data.has("password"):
-		Log.trace("ServerManager: Sending POST JSON request.\n    URI = %s\n    Data not logged because it contains a password." % uri)
-	else:
-		Log.trace("ServerManager: Sending POST JSON request.\n    URI = %s\n    Data = %s" % [uri, data])
+	Log.trace("ServerManager: Sending POST JSON request.\n    URI = %s\n    Data keys = %s" % [uri, describe_keys(data)])
 	var request_error: Error = http_request.request(req, headers, HTTPClient.METHOD_POST, JSON.stringify(data))
 	if request_error == OK:
 		await request_completed
@@ -946,18 +1184,18 @@ func _post_json_request(uri: String, data: Dictionary) -> void:
 		json = {message = "Internal Server Error"}
 
 
-func _delete_request(uri: String, params: Dictionary = {}) -> void:
+func _delete_now(uri: String, params: Dictionary = {}) -> void:
 	reset_result()
 	if _refused_for_guest(uri):
 		return
 	var req: String = _create_uri_with_parameters(environment_url + uri, params)
 	var headers: PackedStringArray = _create_request_headers()
-	Log.trace("ServerManager: Sending DELETE request.\n    URI = %s\n    Parameters = %s" % [uri, params])
+	Log.trace("ServerManager: Sending DELETE request.\n    URI = %s\n    Parameter keys = %s" % [uri, describe_keys(params)])
 	var request_error: Error = http_request.request(req, headers, HTTPClient.METHOD_DELETE, "")
 	if request_error == OK:
 		await request_completed
 	else:
-		Log.error("ServerManager: Error sending DELETE request to %s. Error: %s" % [req, error_string(request_error)])
+		Log.error("ServerManager: Error sending DELETE request to %s. Error: %s" % [uri, error_string(request_error)])
 		code = 500
 		json = {message = "Internal Server Error"}
 
@@ -977,17 +1215,10 @@ func _on_http_request_request_completed(result_code: int, response_code: int, _h
 			var str_body: String = body.get_string_from_utf8()
 			var result: Variant = JSON.parse_string(str_body)
 			
-			if result is Dictionary or result is Array:
-				var pretty: String = JSON.stringify(result, "\t")
-				if code == 200:
-					Log.trace("ServerManager: Prettyfied Body received :\n%s" % pretty)
-				else:
-					Log.warn("ServerManager: Prettyfied Body received :\n%s" % pretty)
+			if code == 200:
+				Log.trace("ServerManager: Body received: %s" % describe_body(str_body, result))
 			else:
-				if code == 200:
-					Log.trace("ServerManager: Body received = %s" % str_body)
-				else:
-					Log.warn("ServerManager: Body received = %s" % str_body)
+				Log.warn("ServerManager: Body received: %s" % describe_body(str_body, result))
 			if result != null:
 				json = result
 			else:
