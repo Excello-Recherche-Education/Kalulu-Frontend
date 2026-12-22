@@ -9,16 +9,33 @@ enum UpdateNeeded {
 	DELETE_SERVER
 }
 
-## The five kinds of a student's data the server keeps per language, by the name of
-## their section in /pull_sync_status, with the field /pull_timestamps gives their
-## last change in.
+## The kinds of a student's state the server keeps per language, by the name of their
+## section in /pull_sync_status, with the field /pull_timestamps gives their last
+## change in. Each is pushed when this device's is newer and pulled when the server's
+## is.
 const SECTION_TIMESTAMP_FIELDS: Dictionary[String, String] = {
 	"progression": "progression_last_modified",
 	"remediation_gp": "gp_remediation_last_modified",
 	"remediation_syllables": "syllables_remediation_last_modified",
 	"remediation_words": "words_remediation_last_modified",
 	"confusion_matrix_gp": "confusion_matrix_gp_last_modified",
+	"difficulty": "difficulty_last_modified",
+	"speeches": "speeches_last_modified",
+	"level": "level_last_modified",
 }
+## The records: history for research, pushed until the server has them and never
+## pulled back. The most of each one synchronization carries per student and
+## language, the server's own limits; a 413 naming one lowers it.
+const RECORD_LIMITS: Dictionary[String, int] = {"sessions": 500, "boss_sessions": 200}
+## The most answers of a boss session, and games of a minigame's history, the server
+## takes.
+const MAX_BOSS_ANSWERS: int = 1000
+const MAX_DIFFICULTY_GAMES: int = 20000
+const MAX_SPEECHES: int = 500
+## How many times a synchronization refused as too large (413) is sent again, smaller.
+const TOO_LARGE_ATTEMPTS: int = 4
+## Speech names the server takes; others it would skip.
+const SPEECH_NAME_PATTERN: String = "^[A-Za-z0-9_.-]{1,64}$"
 
 var synchronizing: bool = false
 # Set when synchronize() gave up because the language pack was not installed yet.
@@ -26,6 +43,12 @@ var synchronizing: bool = false
 # just logged in on a fresh device does not sit in front of blank students.
 var postponed: bool = false
 var loading_popup: LoadingPopup
+## The records each synchronization carries at most, per student and language: the
+## server's limits at first, lowered by a 413 that names one.
+var record_limits: Dictionary[String, int] = RECORD_LIMITS.duplicate()
+## The level stamps to keep once the server has taken the levels pushed without one:
+## code -> [locale, time].
+var _level_stamps: Dictionary[int, Array] = {}
 
 
 func start_sync() -> void:
@@ -316,12 +339,48 @@ func _language_updates(device: int, code: int, locale: String, server_times: Dic
 	elif int(server_times.confusion_matrix_gp) > 0:
 		updates["confusion_matrix_gp"] = UpdateNeeded.FROM_SERVER
 
+	var server_difficulty: int = int(server_times.get("difficulty", 0))
+	var student_difficulty: UserDifficulty = UserDataManager.get_student_difficulty_data(code, locale)
+	if student_difficulty != null and not student_difficulty.minigames_histories.is_empty():
+		updates["difficulty"] = _compute_update_needed(ClientTime.to_unix(student_difficulty.last_modified), server_difficulty)
+	elif server_difficulty > 0:
+		updates["difficulty"] = UpdateNeeded.FROM_SERVER
+
+	var server_speeches: int = int(server_times.get("speeches", 0))
+	var student_speeches: UserSpeeches = UserDataManager.get_student_speeches_data(code, locale)
+	if student_speeches != null and not student_speeches.speeches_played.is_empty():
+		updates["speeches"] = _compute_update_needed(ClientTime.to_unix(student_speeches.last_modified), server_speeches)
+	elif server_speeches > 0:
+		updates["speeches"] = UpdateNeeded.FROM_SERVER
+
+	var level_update: UpdateNeeded = _level_update(code, locale, int(server_times.get("level", 0)))
+	if level_update != UpdateNeeded.NOTHING:
+		updates["level"] = level_update
+
 	for section: String in updates.keys():
 		if updates[section] == UpdateNeeded.NOTHING:
 			updates.erase(section)
 	if updates.is_empty():
 		Log.trace("UserDatabaseSynchronizer: Student %d data in %s is the same in local and on server" % [code, locale])
 	return updates
+
+
+## The level of `code` in `locale` against the server's, whose last change was at
+## `server_time` (0 for none). Only the student's current language: `level` is that
+## one's, and nothing on this device says what it is in another. A level this device
+## never exchanged with the server goes up when the server has none, which is how the
+## level a student was registered with becomes their first language's.
+func _level_update(code: int, locale: String, server_time: int) -> UpdateNeeded:
+	var settings: TeacherSettings = UserDataManager.teacher_settings
+	var student_data: StudentData = settings.get_student_with_code(code)
+	if student_data == null or settings.locale_of(student_data) != locale:
+		return UpdateNeeded.NOTHING
+	var local_time: int = 0
+	if student_data.level_locale == locale:
+		local_time = ClientTime.to_unix(student_data.level_last_modified)
+	if local_time == 0 and server_time == 0:
+		return UpdateNeeded.FROM_LOCAL
+	return _compute_update_needed(local_time, server_time)
 
 
 static func _remediation_last_modified(remediation: UserRemediation, section: String) -> String:
@@ -451,24 +510,177 @@ func _local_section(student_code: int, locale: String, section: String) -> Dicti
 			for key: int in student_confusion_matrix.gp_scores.keys():
 				tuple_list.append([key, student_confusion_matrix.gp_scores[key]])
 			return {"confusion_matrix": tuple_list, "updated_at": student_confusion_matrix.gp_last_modified}
+		"difficulty":
+			var student_difficulty: UserDifficulty = UserDataManager.get_student_difficulty_data(student_code, locale)
+			if student_difficulty == null or student_difficulty.last_modified.is_empty():
+				return {}
+			return student_difficulty.payload(MAX_DIFFICULTY_GAMES)
+		"speeches":
+			var student_speeches: UserSpeeches = UserDataManager.get_student_speeches_data(student_code, locale)
+			if student_speeches == null or student_speeches.last_modified.is_empty():
+				return {}
+			return {"heard": _valid_speeches(student_speeches.speeches_played), "updated_at": student_speeches.last_modified}
+		"level":
+			var student_data: StudentData = UserDataManager.teacher_settings.get_student_with_code(student_code)
+			if student_data == null:
+				return {}
+			var updated_at: String = student_data.level_last_modified
+			if student_data.level_locale != locale or updated_at.is_empty():
+				# Never exchanged in this language: stamped now, and kept once the
+				# server has it.
+				updated_at = ClientTime.now_utc()
+				_level_stamps[student_code] = [locale, updated_at]
+			return {"level": int(student_data.level), "updated_at": updated_at}
 	return {}
 
 
-func _send_instructions(message_to_server: Dictionary) -> Dictionary:
+## The speeches the server takes, at most MAX_SPEECHES.
+static func _valid_speeches(speeches: Array[String]) -> Array[String]:
+	var pattern: RegEx = RegEx.create_from_string(SPEECH_NAME_PATTERN)
+	var valid: Array[String] = []
+	for speech: String in speeches:
+		if valid.size() >= MAX_SPEECHES:
+			break
+		if pattern.search(speech):
+			valid.append(speech)
+	return valid
+
+
+## Sends `message_to_server` with the records the server is missing of
+## `record_codes`' students, and returns the server's answer. A 200 is the server's
+## acknowledgement of every record sent, which are then marked synchronised. A 413
+## naming a record section sends that section again in smaller batches; what is left
+## goes in the next synchronization.
+func _send_instructions(message_to_server: Dictionary, record_codes: Array[int] = []) -> Dictionary:
 	await set_loading_bar_progression(60.0)
 	set_loading_bar_text("SYNCHRONIZATION_SEND_SERVER_INSTRUCTIONS")
-	if message_to_server.keys().size() == 0:
-		Log.trace("UserDatabaseSynchronizer: No instruction to send to server")
-		return {}
-	var res_get_server_instructions: Dictionary = await (ServerManager as ServerManagerClass).send_server_synchronization_instructions(message_to_server)
-	if not res_get_server_instructions.success:
-		Log.trace("UserDatabaseSynchronizer: Cannot send instructions to server. Canceling synchronization.")
-		set_loading_bar_text("SYNCHRONIZATION_ERROR_NO_SERVER")
-		stop_sync()
-		return {}
-	await set_loading_bar_progression(80.0)
-	set_loading_bar_text("SYNCHRONIZATION_APPLY_LOCAL_INSTRUCTIONS")
-	return res_get_server_instructions.body
+	for attempt: int in range(TOO_LARGE_ATTEMPTS):
+		var records: Array[Dictionary] = _collect_records(record_codes)
+		var message: Dictionary = message_to_server.duplicate(true)
+		_add_records(message, records)
+		if message.keys().size() == 0:
+			Log.trace("UserDatabaseSynchronizer: No instruction to send to server")
+			return {}
+		var res_get_server_instructions: Dictionary = await (ServerManager as ServerManagerClass).send_server_synchronization_instructions(message)
+		if res_get_server_instructions.success:
+			_mark_records_synced(records)
+			_keep_level_stamps()
+			await set_loading_bar_progression(80.0)
+			set_loading_bar_text("SYNCHRONIZATION_APPLY_LOCAL_INSTRUCTIONS")
+			var body: Variant = res_get_server_instructions.body
+			return body if body is Dictionary else {}
+		if int(res_get_server_instructions.code) == 413 and _lower_record_limit(res_get_server_instructions.body):
+			Log.warn("UserDatabaseSynchronizer: The server found the synchronization too large; sending it again, smaller (attempt %d)" % (attempt + 2))
+			continue
+		break
+	_level_stamps.clear()
+	Log.trace("UserDatabaseSynchronizer: Cannot send instructions to server. Canceling synchronization.")
+	set_loading_bar_text("SYNCHRONIZATION_ERROR_NO_SERVER")
+	stop_sync()
+	return {}
+
+
+## Lowers the limit of the record section a 413 (SYNC_TOO_LARGE) names, to the
+## server's `max` or to half. Returns false when there is nothing smaller to send.
+func _lower_record_limit(body: Variant) -> bool:
+	if not (body is Dictionary):
+		return false
+	var answer: Dictionary = body
+	var section: String = str(answer.get("section", ""))
+	if not record_limits.has(section):
+		Log.error("UserDatabaseSynchronizer: The server found '%s' too large, which nothing here batches" % section.left(32))
+		return false
+	var current: int = record_limits[section]
+	var lowered: int = floori(current / 2.0)
+	var server_max: Variant = answer.get("max")
+	if (server_max is int or server_max is float) and int(server_max) < current:
+		lowered = int(server_max)
+	if lowered < 1 or lowered >= current:
+		return false
+	record_limits[section] = lowered
+	return true
+
+
+## The records the server is missing, per student and language: [{code, locale,
+## sessions: [payloads], boss_sessions: [payloads], boss_up_to: unix time}], at most
+## record_limits of each. Only for students the server knows: it would skip the rest.
+func _collect_records(record_codes: Array[int]) -> Array[Dictionary]:
+	var collected: Array[Dictionary] = []
+	for code: int in record_codes:
+		for locale: String in UserDataManager.get_student_locales_on_disk(code):
+			var entry: Dictionary = {"code": code, "locale": locale}
+			var sessions: UserSessions = UserDataManager.get_student_sessions(code, locale)
+			if sessions != null:
+				var items: Array = []
+				for session: Dictionary in sessions.unsynced(record_limits["sessions"]):
+					items.append(UserSessions.payload(session))
+				if not items.is_empty():
+					entry["sessions"] = items
+			var boss_data: UserBossData = UserDataManager.get_student_boss_data(code, locale)
+			if boss_data != null:
+				var boss_items: Array = []
+				var up_to: int = 0
+				for boss_session: Dictionary in boss_data.unsynced(record_limits["boss_sessions"]):
+					boss_items.append(UserBossData.payload(boss_session, MAX_BOSS_ANSWERS))
+					up_to = maxi(up_to, int(boss_session.get("timestamp", 0)))
+				if not boss_items.is_empty():
+					entry["boss_sessions"] = boss_items
+					entry["boss_up_to"] = up_to
+			if entry.has("sessions") or entry.has("boss_sessions"):
+				collected.append(entry)
+	return collected
+
+
+## Puts `records` under each student's languages.<locale> in `message`.
+static func _add_records(message: Dictionary, records: Array[Dictionary]) -> void:
+	if records.is_empty():
+		return
+	if not (message.get("students") is Dictionary):
+		message["students"] = {}
+	var students: Dictionary = message["students"]
+	for entry: Dictionary in records:
+		var code: int = entry["code"]
+		if not (students.get(code) is Dictionary):
+			students[code] = {}
+		var student_block: Dictionary = students[code]
+		if not (student_block.get("languages") is Dictionary):
+			student_block["languages"] = {}
+		var languages: Dictionary = student_block["languages"]
+		if not (languages.get(entry["locale"]) is Dictionary):
+			languages[entry["locale"]] = {}
+		var language_block: Dictionary = languages[entry["locale"]]
+		for section: String in RECORD_LIMITS.keys():
+			if entry.has(section):
+				language_block[section] = {"items": entry[section]}
+
+
+## The server has `records`: what they carried is synchronised.
+func _mark_records_synced(records: Array[Dictionary]) -> void:
+	for entry: Dictionary in records:
+		var code: int = entry["code"]
+		var locale: String = entry["locale"]
+		if entry.has("sessions"):
+			var sessions: UserSessions = UserDataManager.get_student_sessions(code, locale)
+			if sessions != null:
+				var current: String = UserDataManager.student_session_id if UserDataManager._is_current_student(code, locale) else ""
+				sessions.mark_synced(entry["sessions"] as Array, current)
+				UserDataManager.save_student_sessions(code, locale, sessions)
+		if entry.has("boss_sessions"):
+			var boss_data: UserBossData = UserDataManager.get_student_boss_data(code, locale)
+			if boss_data != null:
+				boss_data.mark_synced(int(entry["boss_up_to"]))
+				UserDataManager.save_student_boss_data_for(code, locale, boss_data)
+
+
+## The levels pushed without a stamp are the server's now: they keep the time they
+## were sent with, in their language.
+func _keep_level_stamps() -> void:
+	for code: int in _level_stamps.keys():
+		var student_data: StudentData = UserDataManager.teacher_settings.get_student_with_code(code)
+		if student_data != null:
+			student_data.level_locale = _level_stamps[code][0]
+			student_data.level_last_modified = _level_stamps[code][1]
+	_level_stamps.clear()
 
 
 func _apply_server_response(response_body: Dictionary) -> void:
@@ -498,7 +710,9 @@ func _apply_server_response(response_body: Dictionary) -> void:
 			if validate_student_data(response_student_data):
 				UserDataManager.teacher_settings.set_data_student_with_code(student_code, int(response_student_data.device_id as float), response_student_data.name as String, int(response_student_data.age as float), response_student_data.updated_at as String, str(response_student_data.get("locale", "")))
 			for section: String in SECTION_TIMESTAMP_FIELDS.keys():
-				if response_student_data.has(section):
+				# The profile carries "level" too: the current language's, which the
+				# level section of that language is the one to bring.
+				if section != "level" and response_student_data.has(section):
 					Log.warn("UserDatabaseSynchronizer: Ignoring a top-level %s for student %d: each language's data comes under its own locale" % [section, student_code])
 			var languages: Variant = response_student_data.get("languages")
 			if not (languages is Dictionary):
@@ -566,6 +780,33 @@ func _apply_language_data(student_code: int, locale: String, sections: Dictionar
 				var pair: Array = entry
 				new_confusion_matrix_gp[int(pair[0] as float)] = PackedInt32Array(pair[1] as Array)
 			UserDataManager.set_student_confusion_matrix_gp_data(student_code, locale, new_confusion_matrix_gp, sections.confusion_matrix_gp.updated_at as String)
+	if _has_section_data(sections, "difficulty", "minigames") and sections.difficulty.minigames is Dictionary:
+		var difficulty: UserDifficulty = UserDataManager.get_student_difficulty_data(student_code, locale)
+		if difficulty == null:
+			difficulty = UserDifficulty.new()
+		difficulty.merge_from_server(sections.difficulty.minigames as Dictionary, sections.difficulty.updated_at as String)
+		UserDataManager.save_student_difficulty_for(student_code, locale, difficulty)
+	if _has_section_data(sections, "speeches", "heard") and sections.speeches.heard is Array:
+		var speeches: UserSpeeches = UserDataManager.get_student_speeches_data(student_code, locale)
+		if speeches == null:
+			speeches = UserSpeeches.new()
+		speeches.merge_from_server(sections.speeches.heard as Array, sections.speeches.updated_at as String)
+		UserDataManager.save_student_speeches_for(student_code, locale, speeches)
+	if sections.get("level") is Dictionary:
+		_apply_level(student_code, locale, sections.level as Dictionary)
+
+
+## The server's level of `student_code` in `locale`, kept when it is their current
+## language's: `level` is that one's.
+func _apply_level(student_code: int, locale: String, section: Dictionary) -> void:
+	var level: Variant = section.get("level")
+	var student_data: StudentData = UserDataManager.teacher_settings.get_student_with_code(student_code)
+	if not _is_number(level) or student_data == null or UserDataManager.teacher_settings.locale_of(student_data) != locale:
+		return
+	student_data.level = clampi(int(level), StudentData.Level.BEGINNER, StudentData.Level.ADULT) as StudentData.Level
+	if section.get("updated_at") is String:
+		student_data.level_last_modified = section.updated_at
+		student_data.level_locale = locale
 
 
 ## Whether `sections` has a `section` carrying `field` and a timestamp. One the server
@@ -625,7 +866,7 @@ func synchronize() -> void:
 	set_loading_bar_text("SYNCHRONIZATION_COMPILE_SERVER_INSTRUCTIONS")
 
 	var message_to_server: Dictionary = _build_message_to_server(need_update_user, need_update_students)
-	var server_response: Dictionary = await _send_instructions(message_to_server)
+	var server_response: Dictionary = await _send_instructions(message_to_server, _record_codes(need_update_students))
 	if not synchronizing:
 		return
 	if server_response.size() > 0:
@@ -636,6 +877,15 @@ func synchronize() -> void:
 		UserDataManager._save_device_settings()
 		UserDataManager.save_teacher_settings()
 	stop_sync(true)
+
+## The students whose records can go: on this device and on the server alike.
+static func _record_codes(need_update_students: Dictionary[int, Dictionary]) -> Array[int]:
+	var codes: Array[int] = []
+	for code: int in need_update_students.keys():
+		var entry: Dictionary = need_update_students[code]
+		if entry.has("languages") and entry.get("data") != UpdateNeeded.DELETE_SERVER:
+			codes.append(code)
+	return codes
 
 #region utils
 

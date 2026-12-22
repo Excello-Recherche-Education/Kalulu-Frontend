@@ -174,6 +174,12 @@ var system_proxy_lookup_done: bool = false
 ## True while a /refresh is in flight. One at a time: each refresh token is good once,
 ## and a second request with the same one would read as stolen and sign the device out.
 var refreshing: bool = false
+## A request is out on `http_request`. The node takes one at a time (a second is
+## refused as busy) and every caller reads its answer from the same fields, so a
+## request that comes while one is out waits for it: a session reported in the
+## background must not turn the synchronization that starts beside it into a
+## "no server".
+var _request_in_flight: bool = false
 var _last_refresh_ok: bool = false
 ## Set once this run found the server has no /refresh (a server from before expiring
 ## tokens), so a 3.x token is not offered for exchange on every request.
@@ -435,8 +441,17 @@ func apply_proxy_to(request: HTTPRequest) -> void:
 
 #endregion
 
-func first_login_student() -> void:
-	await _post_json_request("submit_student_session", {"student_id": UserDataManager.student})
+## Tells the server about a session of the student `student_code` in `locale`: at its
+## start, then at its end with `ended_at` and `duration_s`. `session` is
+## UserSessions.payload's; the server keeps one row per student and session id.
+func submit_student_session(student_code: int, session: Dictionary, locale: String) -> Dictionary:
+	var data: Dictionary = {"student_id": student_code, "session_id": session.get("id", ""),
+			"started_at": session.get("started_at", ""), "locale": locale}
+	for field: String in ["ended_at", "duration_s"]:
+		if session.has(field):
+			data[field] = session[field]
+	await _post_json_request("submit_student_session", data)
+	return _response()
 
 
 ## The 3.x check of an email address. The app asks /check_identifier; this stays for
@@ -619,6 +634,15 @@ func set_student_language(student_code: int, locale: String) -> Dictionary:
 	return _response()
 
 #region Sender functions
+
+## Waits until no request is out on `http_request`, then holds it. Whoever was waiting
+## resumes on the answer of the request before, after its own caller has read it:
+## the signal resumes the functions waiting on it in the order they started waiting.
+func _take_request_slot() -> void:
+	while _request_in_flight:
+		await request_completed
+	_request_in_flight = true
+
 
 func _get_request(uri: String, params: Dictionary) -> void:
 	await _in_session(uri, func() -> void: await _get_now(uri, params))
@@ -1171,8 +1195,10 @@ func _response() -> Dictionary:
 
 
 func _get_now(uri: String, params: Dictionary) -> void:
+	await _take_request_slot()
 	reset_result()
 	if _refused_for_guest(uri):
+		_request_in_flight = false
 		return
 	var headers: PackedStringArray = _create_request_headers()
 	Log.trace("ServerManager: Sending GET request.\n    URI = %s\n    Parameter keys = %s" % [uri, describe_keys(params)])
@@ -1182,13 +1208,16 @@ func _get_now(uri: String, params: Dictionary) -> void:
 		await request_completed
 	else:
 		Log.error("ServerManager: Error sending GET request to %s. Error: %s" % [uri, error_string(request_error)])
+		_request_in_flight = false
 		code = 500
 		json = {message = "Internal Server Error"}
 
 
 func _post_now(uri: String, params: Dictionary) -> void:
+	await _take_request_slot()
 	reset_result()
 	if _refused_for_guest(uri):
+		_request_in_flight = false
 		return
 	var url: String = _create_uri_with_parameters(environment_url + uri, params)
 	var headers: PackedStringArray = _create_request_headers()
@@ -1198,13 +1227,16 @@ func _post_now(uri: String, params: Dictionary) -> void:
 		await request_completed
 	else:
 		Log.error("ServerManager: Error sending POST request to %s. Error: %s" % [uri, error_string(request_error)])
+		_request_in_flight = false
 		code = 500
 		json = {message = "Internal Server Error"}
 
 
 func _post_json_now(uri: String, data: Dictionary) -> void:
+	await _take_request_slot()
 	reset_result()
 	if _refused_for_guest(uri):
+		_request_in_flight = false
 		return
 	var req: String = environment_url + uri
 	var headers: PackedStringArray = _create_request_headers(true)
@@ -1214,13 +1246,16 @@ func _post_json_now(uri: String, data: Dictionary) -> void:
 		await request_completed
 	else:
 		Log.error("ServerManager: Error sending POST JSON request to %s. Error: %s" % [req, error_string(request_error)])
+		_request_in_flight = false
 		code = 500
 		json = {message = "Internal Server Error"}
 
 
 func _delete_now(uri: String, params: Dictionary = {}) -> void:
+	await _take_request_slot()
 	reset_result()
 	if _refused_for_guest(uri):
+		_request_in_flight = false
 		return
 	var req: String = _create_uri_with_parameters(environment_url + uri, params)
 	var headers: PackedStringArray = _create_request_headers()
@@ -1230,6 +1265,7 @@ func _delete_now(uri: String, params: Dictionary = {}) -> void:
 		await request_completed
 	else:
 		Log.error("ServerManager: Error sending DELETE request to %s. Error: %s" % [uri, error_string(request_error)])
+		_request_in_flight = false
 		code = 500
 		json = {message = "Internal Server Error"}
 
@@ -1266,6 +1302,7 @@ func _on_http_request_request_completed(result_code: int, response_code: int, _h
 			else:
 				Log.warn("ServerManager: Body received is empty")
 	success = result_code == HTTPRequest.RESULT_SUCCESS and response_code == 200
+	_request_in_flight = false
 	request_completed.emit(success, response_code, json)
 	loading_rect.hide()
 

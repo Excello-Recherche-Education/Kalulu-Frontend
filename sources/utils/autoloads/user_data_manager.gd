@@ -37,6 +37,7 @@ var student: String = "":
 		else:
 			student_locale = ""
 			student_progression = null
+			_student_sessions = null
 			_student_difficulty = null
 			_student_remediation = null
 			_student_confusion_matrix = null
@@ -45,7 +46,15 @@ var student: String = "":
 ## The language the student who is playing plays in, "" when nobody is. Set before
 ## `student`, whose setter loads the saves from this language's folder.
 var student_locale: String = ""
-var student_session_id: int = 0
+## The session being played, "" when no student is: its id is generated here, and
+## the server keeps one session per student and id (UserSessions).
+var student_session_id: String = ""
+var _student_sessions: UserSessions
+## Play time of the session so far, pauses excluded, in milliseconds: what has been
+## counted, and the ticks the running stretch started at.
+var _session_played_ms: int = 0
+var _session_resumed_at: int = 0
+var _session_paused: bool = false
 var _device_settings: DeviceSettings
 var teacher_settings: TeacherSettings
 var student_progression: StudentProgression
@@ -420,6 +429,9 @@ func set_device_id(device: int) -> bool:
 
 
 func logout() -> void:
+	if student:
+		# Closed while the account is still here to tell the server.
+		_end_student_session()
 	_device_settings.teacher = ""
 	_device_settings.device_id = 0
 	_save_device_settings()
@@ -509,9 +521,6 @@ func login_student(code: String) -> bool:
 				student_locale = locale
 				student = code
 				_start_student_session()
-				# A guest is unknown to the server, which would only refuse the session.
-				if not is_guest():
-					(ServerManager as ServerManagerClass).first_login_student()
 				Log.info("UserDataManager: Student %s logged in" % code)
 				return true
 	
@@ -527,7 +536,7 @@ func logout_student() -> bool:
 		Log.warn("UserDataManager: LogoutStudent: Function failed because of invalid teacher_settings")
 		return false
 	
-	_start_student_session(true)
+	_end_student_session()
 	student = ""
 	student_locale = ""
 	# The screens between two children speak the account's pack.
@@ -536,20 +545,93 @@ func logout_student() -> bool:
 	return true
 
 
-func get_student_session_id() -> int:
+func get_student_session_id() -> String:
 	return student_session_id
 
 
-func _start_student_session(reset_only: bool = false) -> void:
-	if reset_only:
-		student_session_id = 0
+## Opens a session for the student who has just logged in, and tells the server it
+## started. Whatever the server does not take now, the synchronization sends.
+func _start_student_session() -> void:
+	student_session_id = new_session_id()
+	_session_played_ms = 0
+	_session_resumed_at = Time.get_ticks_msec()
+	_session_paused = false
+	_student_sessions = _load_student_sessions()
+	_student_sessions.start(student_session_id, ClientTime.now_with_offset())
+	Log.trace("UserDataManager: New student session %s" % student_session_id)
+	_send_session(int(student), student_locale, student_session_id)
+
+
+## Closes the session being played, at its end and with the time played, and tells
+## the server.
+func _end_student_session() -> void:
+	if student_session_id.is_empty() or _student_sessions == null:
+		student_session_id = ""
 		return
-	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.randomize()
-	student_session_id = rng.randi()
-	while student_session_id == 0:
-		student_session_id = rng.randi()
-	Log.trace("UserDataManager: New student session id %s" % str(student_session_id))
+	_checkpoint_student_session()
+	var ended_id: String = student_session_id
+	student_session_id = ""
+	_send_session(int(student), student_locale, ended_id)
+
+
+## Records where the session stands, as if it ended now: the app may never come back
+## from a pause, and the session then keeps this end.
+func _checkpoint_student_session() -> void:
+	if student_session_id.is_empty() or _student_sessions == null:
+		return
+	var played_ms: int = _session_played_ms
+	if not _session_paused:
+		played_ms += Time.get_ticks_msec() - _session_resumed_at
+	_student_sessions.checkpoint(student_session_id, ClientTime.now_with_offset(), floori(played_ms / 1000.0))
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST:
+			if student_session_id.is_empty() or _session_paused:
+				return
+			_session_played_ms += Time.get_ticks_msec() - _session_resumed_at
+			_session_paused = true
+			_checkpoint_student_session()
+		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
+			if student_session_id.is_empty() or not _session_paused:
+				return
+			_session_paused = false
+			_session_resumed_at = Time.get_ticks_msec()
+
+
+## Sends `session_id` of `code` in `locale` as it stands, and records what the server
+## took. A guest is unknown to the server, which would only refuse it: its sessions
+## wait for the account it may become.
+func _send_session(code: int, locale: String, session_id: String) -> void:
+	if is_guest() or teacher_settings == null:
+		return
+	var sessions: UserSessions = get_student_sessions(code, locale)
+	if sessions == null:
+		return
+	var session: Dictionary = sessions.find(session_id)
+	if session.is_empty():
+		return
+	var item: Dictionary = UserSessions.payload(session)
+	var res: Dictionary = await (ServerManager as ServerManagerClass).submit_student_session(code, item, locale)
+	if res.code != 200 or teacher_settings == null:
+		# Offline, or refused, or the account signed out since: the next
+		# synchronization of the account carries it.
+		return
+	# Read again: the student may have logged out while the request was out.
+	sessions = get_student_sessions(code, locale)
+	if sessions != null:
+		sessions.mark_synced([item], student_session_id)
+		save_student_sessions(code, locale, sessions)
+
+
+## A new session id: a random UUID, which the server takes as is.
+static func new_session_id() -> String:
+	var bytes: PackedByteArray = Crypto.new().generate_random_bytes(16)
+	bytes[6] = (bytes[6] & 0x0f) | 0x40
+	bytes[8] = (bytes[8] & 0x3f) | 0x80
+	var hex: String = bytes.hex_encode()
+	return "%s-%s-%s-%s-%s" % [hex.substr(0, 8), hex.substr(8, 4), hex.substr(12, 4), hex.substr(16, 4), hex.substr(20, 12)]
 
 #endregion
 
@@ -1748,6 +1830,84 @@ func update_confusion_matrix_gp_scores(confusion_matrix_gp_scores: Dictionary) -
 
 #endregion
 
+#region Saves of any student
+
+## Whether `code` in `locale` is the student playing, whose saves are held in memory.
+func _is_current_student(code: int, locale: String) -> bool:
+	return not student.is_empty() and int(student) == code and student_locale == locale
+
+
+## `file_name` of `code` in `locale` as saved, null when there is none. The student
+## playing gets the copy in memory, which is the one that will be saved next.
+func _student_resource(code: int, locale: String, file_name: String) -> Resource:
+	if _is_current_student(code, locale):
+		match file_name:
+			"sessions.tres":
+				return _student_sessions
+			"boss.tres":
+				return _student_boss_data
+			"difficulty.tres":
+				return _student_difficulty
+			"speeches.tres":
+				return _student_speeches
+	var path: String = _student_file_path(file_name, 0, code, locale)
+	if path.is_empty() or not FileAccess.file_exists(path):
+		return null
+	# Not from the cache, nor into it: the student who logs in next loads their own.
+	return ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
+
+
+func _save_student_resource(code: int, locale: String, file_name: String, resource: Resource) -> void:
+	var path: String = _student_file_path(file_name, 0, code, locale)
+	if path.is_empty():
+		return
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var error: Error = ResourceSaver.save(resource, path)
+	if error != OK:
+		Log.error("UserDataManager: Failed to save %s of student %d in %s. Error: %s" % [file_name, code, locale, error_string(error)])
+
+
+## The unix time `file_name` of `code` in `locale` was last written, 0 without one.
+func _student_file_time(code: int, locale: String, file_name: String) -> int:
+	var path: String = _student_file_path(file_name, 0, code, locale)
+	if path.is_empty() or not FileAccess.file_exists(path):
+		return 0
+	return FileAccess.get_modified_time(path)
+
+#endregion
+
+#region Student sessions
+
+func _load_student_sessions() -> UserSessions:
+	var path: String = get_student_folder().path_join("sessions.tres")
+	var sessions: UserSessions = null
+	if FileAccess.file_exists(path):
+		sessions = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as UserSessions
+	if sessions == null:
+		sessions = UserSessions.new()
+	sessions.sessions_changed.connect(_save_student_sessions)
+	return sessions
+
+
+func _save_student_sessions() -> void:
+	if _student_sessions == null or student.is_empty():
+		return
+	DirAccess.make_dir_recursive_absolute(get_student_folder())
+	var path: String = get_student_folder().path_join("sessions.tres")
+	var error: Error = ResourceSaver.save(_student_sessions, path)
+	if error != OK:
+		Log.error("UserDataManager: Failed to save the sessions to %s. Error: %s" % [path, error_string(error)])
+
+
+func get_student_sessions(code: int, locale: String) -> UserSessions:
+	return _student_resource(code, locale, "sessions.tres") as UserSessions
+
+
+func save_student_sessions(code: int, locale: String, sessions: UserSessions) -> void:
+	_save_student_resource(code, locale, "sessions.tres", sessions)
+
+#endregion
+
 #region Student Boss Data
 
 func _get_student_boss_data_path(device: int = 0, student_code: int = 0, locale: String = "") -> String:
@@ -1783,20 +1943,22 @@ func _save_student_boss_data() -> void:
 
 
 func get_student_boss_data(student_code: int, locale: String) -> UserBossData:
-	var boss_data_path: String = _get_student_boss_data_path(0, student_code, locale)
-	if not boss_data_path.is_empty() and FileAccess.file_exists(boss_data_path):
-		var student_boss_data: UserBossData
-		student_boss_data = load(boss_data_path)
-		return student_boss_data
-	Log.trace("UserDataManager: Boss data of student code %d not found" % student_code)
-	return null
+	var boss_data: UserBossData = _student_resource(student_code, locale, "boss.tres") as UserBossData
+	if boss_data == null:
+		Log.trace("UserDataManager: Boss data of student code %d not found" % student_code)
+	return boss_data
 
 
-func start_boss_session(timestamp: int) -> int:
+func save_student_boss_data_for(student_code: int, locale: String, boss_data: UserBossData) -> void:
+	_save_student_resource(student_code, locale, "boss.tres", boss_data)
+
+
+## Opens a boss session at `timestamp` (Unix seconds) for the boss guarding `lesson`.
+func start_boss_session(timestamp: int, lesson: int = -1) -> int:
 	if not _student_boss_data:
 		Log.warn("UserDataManager: No student boss data for " + str(student))
 		return -1
-	return _student_boss_data.start_session(timestamp)
+	return _student_boss_data.start_session(timestamp, lesson)
 
 
 func record_boss_answer(session_index: int, is_real_word: bool, word_length: int, response_time_ms: int, is_correct: bool) -> void:
@@ -1846,6 +2008,20 @@ func _save_student_difficulty() -> void:
 		Log.trace("UserDataManager: Student difficulty saved successfully at " + ProjectSettings.globalize_path(difficulty_path))
 
 
+## The difficulty of `code` in `locale`, null without one. A file from before the
+## time was kept gets its last write as that time, so the server can tell which side
+## is newer.
+func get_student_difficulty_data(code: int, locale: String) -> UserDifficulty:
+	var difficulty: UserDifficulty = _student_resource(code, locale, "difficulty.tres") as UserDifficulty
+	if difficulty != null and difficulty.last_modified.is_empty() and not difficulty.minigames_histories.is_empty():
+		difficulty.last_modified = ClientTime.utc_string(_student_file_time(code, locale, "difficulty.tres"))
+	return difficulty
+
+
+func save_student_difficulty_for(code: int, locale: String, difficulty: UserDifficulty) -> void:
+	_save_student_resource(code, locale, "difficulty.tres", difficulty)
+
+
 func get_difficulty_for_minigame(minigame_name: String) -> int:
 	if not _student_difficulty:
 		Log.warn("UserDataManager: No student difficulty data for " + str(student))
@@ -1891,6 +2067,19 @@ func _save_student_speeches() -> void:
 		Log.error("UserDataManager: Failed to save student speeches to %s. Error: %s" % [speeches_path, error_string(error)])
 	else:
 		Log.trace("UserDataManager: Student speeches saved successfully at " + ProjectSettings.globalize_path(speeches_path))
+
+
+## The speeches heard by `code` in `locale`, null without them; stamped as
+## get_student_difficulty_data does a file from before the time was kept.
+func get_student_speeches_data(code: int, locale: String) -> UserSpeeches:
+	var speeches: UserSpeeches = _student_resource(code, locale, "speeches.tres") as UserSpeeches
+	if speeches != null and speeches.last_modified.is_empty() and not speeches.speeches_played.is_empty():
+		speeches.last_modified = ClientTime.utc_string(_student_file_time(code, locale, "speeches.tres"))
+	return speeches
+
+
+func save_student_speeches_for(code: int, locale: String, speeches: UserSpeeches) -> void:
+	_save_student_resource(code, locale, "speeches.tres", speeches)
 
 
 func mark_speech_as_played(speech: String) -> void:

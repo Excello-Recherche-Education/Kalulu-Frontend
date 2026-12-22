@@ -112,9 +112,13 @@ func update_from_dict(dict: Dictionary) -> void:
 	# server from before languages were per student -- leaves each student the one
 	# this device had for them.
 	var known_locales: Dictionary[int, String] = {}
+	# The level's stamp is this device's alone: the profile carries the level, not
+	# when or in which language it was set.
+	var known_levels: Dictionary[int, StudentData] = {}
 	for known: StudentData in get_all_students_data():
 		if not known.locale.is_empty():
 			known_locales[known.code] = known.locale
+		known_levels[known.code] = known
 	students.clear()
 	var d_students: Dictionary = dict.students
 	for device: String in d_students.keys():
@@ -134,6 +138,10 @@ func update_from_dict(dict: Dictionary) -> void:
 			var server_locale: String = _valid_locale(student_dico.get("locale"))
 			student.locale = server_locale if not server_locale.is_empty() \
 					else known_locales.get(student.code, "")
+			var known_level: StudentData = known_levels.get(student.code)
+			if known_level != null and known_level.level == student.level:
+				student.level_last_modified = known_level.level_last_modified
+				student.level_locale = known_level.level_locale
 			device_students.append(student)
 		
 		students[int(device)] = device_students

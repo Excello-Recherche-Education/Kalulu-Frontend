@@ -20,6 +20,12 @@ enum Level {
 ## the synchronization, and read back from every answer that lists the students
 ## (TeacherSettings.update_from_dict, set_data_student_with_code).
 @export var locale: String = ""
+## When `level` was last set, UTC, and in which language: the server keeps a level per
+## language, and `level` is the current language's. A stamp for another language than
+## the current one stands for nothing, and the synchronization reads it so. "" until
+## the synchronization first exchanges the level with the server.
+@export var level_last_modified: String = ""
+@export var level_locale: String = ""
 
 
 func to_dict() -> Dictionary:

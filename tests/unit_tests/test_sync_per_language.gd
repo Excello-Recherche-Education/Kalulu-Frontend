@@ -97,6 +97,10 @@ func _sign_in() -> TeacherSettings:
 		student.code = code_and_locale[0]
 		student.locale = code_and_locale[1]
 		student.last_modified = LATER
+		# The level as the server has it already, so these tests see only what they
+		# set up; the level's own exchange is test_played_data_sync's.
+		student.level_last_modified = LATER
+		student.level_locale = code_and_locale[1]
 		device_students.append(student)
 	settings.students[1] = device_students
 	settings.last_modified = LATER
@@ -123,7 +127,8 @@ func _save_local_progression(code: int, locale: String, when: String) -> void:
 
 
 ## What /pull_timestamps answers for one student, from locale -> progression time.
-func _timestamps(code: int, current: String, progression_times: Dictionary) -> Dictionary:
+## `level_time` is the server's level in the current language.
+func _timestamps(code: int, current: String, progression_times: Dictionary, level_time: Variant = LATER) -> Dictionary:
 	var languages: Dictionary = {}
 	for locale: String in progression_times.keys():
 		languages[locale] = {
@@ -132,7 +137,12 @@ func _timestamps(code: int, current: String, progression_times: Dictionary) -> D
 			"syllables_remediation_last_modified": null,
 			"words_remediation_last_modified": null,
 			"confusion_matrix_gp_last_modified": null,
+			"difficulty_last_modified": null,
+			"speeches_last_modified": null,
+			"level_last_modified": level_time if locale == current else null,
 		}
+	if not languages.has(current):
+		languages[current] = {"level_last_modified": level_time}
 	return {"code": code, "updated_at": LATER, "locale": current, "languages": languages}
 
 
@@ -215,7 +225,7 @@ func test_a_student_new_to_this_device_gets_every_language_the_server_has() -> v
 	var response_body: Dictionary = {"students": [
 		_timestamps(123, PACK_A, {PACK_A: null}),
 		_timestamps(124, PACK_B, {PACK_B: null}),
-		_timestamps(125, PACK_B, {PACK_A: LATER, PACK_B: null}),
+		_timestamps(125, PACK_B, {PACK_A: LATER, PACK_B: null}, null),
 	]}
 	var updates: Dictionary = synchronizer._determine_students_update(response_body, UserDatabaseSynchronizer.UpdateNeeded.FROM_SERVER)
 	var message: Dictionary = synchronizer._build_message_to_server(UserDatabaseSynchronizer.UpdateNeeded.FROM_SERVER, updates)
