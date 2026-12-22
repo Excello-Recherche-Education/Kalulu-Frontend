@@ -9,6 +9,10 @@ extends GutTest
 const TEST_EMAIL_PREFIX: String = "gut_test_"
 const TEST_EMAIL_DOMAIN: String = "@kalulu-test.org"
 const TEST_PASSWORD: String = "GutTestP4ssw0rd!"
+## What a failed sign-in answers. A server with phone accounts answers a wrong
+## password and an unknown account alike, so the answer says nothing about whether
+## the address has an account; one from before them told the two apart.
+const FAILED_LOGIN_CODES: Array[String] = ["INVALID_CREDENTIALS", "INVALID_PASSWORD", "USER_NOT_FOUND"]
 
 # ---------------------------------------------------------------------------
 # State shared across lifecycle
@@ -219,18 +223,18 @@ func test_full_account_creation_login_and_deletion() -> void:
 			"Charlie should be Adult (2)")
 
 	# ------------------------------------------------------------------
-	# Step 5b – Login with wrong password must report INVALID_PASSWORD
+	# Step 5b – Login with wrong password must fail on the credentials
 	# ------------------------------------------------------------------
 	gut.p("Step 5b: Attempting login with a wrong password…")
 	var wrong_pw_res: Dictionary = await ServerManager.login(_test_email, TEST_PASSWORD + "_wrong")
 	assert_eq(wrong_pw_res.code as int, 401,
 			"Login with wrong password should return 401")
 	var wrong_pw_body: Dictionary = wrong_pw_res.body as Dictionary
-	assert_eq(str(wrong_pw_body.get("error_code", "")), "INVALID_PASSWORD",
-			"Wrong password for an existing email should return error_code INVALID_PASSWORD")
+	assert_has(["INVALID_CREDENTIALS", "INVALID_PASSWORD"], str(wrong_pw_body.get("error_code", "")),
+			"Wrong password should return INVALID_CREDENTIALS (INVALID_PASSWORD from a server without phone accounts)")
 
 	# ------------------------------------------------------------------
-	# Step 5c – Login with unknown email must report USER_NOT_FOUND
+	# Step 5c – Login with unknown email must fail the same way
 	# ------------------------------------------------------------------
 	gut.p("Step 5c: Attempting login with an unknown email…")
 	var unknown_email: String = TEST_EMAIL_PREFIX + "unknown_" + str(Time.get_ticks_usec()) + TEST_EMAIL_DOMAIN
@@ -238,8 +242,8 @@ func test_full_account_creation_login_and_deletion() -> void:
 	assert_eq(unknown_res.code as int, 401,
 			"Login with unknown email should return 401")
 	var unknown_body: Dictionary = unknown_res.body as Dictionary
-	assert_eq(str(unknown_body.get("error_code", "")), "USER_NOT_FOUND",
-			"Unknown email should return error_code USER_NOT_FOUND")
+	assert_has(["INVALID_CREDENTIALS", "USER_NOT_FOUND"], str(unknown_body.get("error_code", "")),
+			"Unknown email should return INVALID_CREDENTIALS, like a wrong password (USER_NOT_FOUND from a server without phone accounts)")
 
 	# ------------------------------------------------------------------
 	# Step 6 – Set auth context and delete the account
@@ -274,8 +278,8 @@ func test_full_account_creation_login_and_deletion() -> void:
 	assert_eq(login_after_del.code as int, 401,
 			"Login should fail with 401 after account deletion (got %d)" % login_after_del.code)
 	var deleted_body: Dictionary = login_after_del.body as Dictionary
-	assert_eq(str(deleted_body.get("error_code", "")), "USER_NOT_FOUND",
-			"Login after deletion should return error_code USER_NOT_FOUND")
+	assert_has(["INVALID_CREDENTIALS", "USER_NOT_FOUND"], str(deleted_body.get("error_code", "")),
+			"Login after deletion should fail like an unknown account")
 
 	# ------------------------------------------------------------------
 	# Step 8 – Email should be available again
@@ -299,8 +303,8 @@ func test_full_account_creation_login_and_deletion() -> void:
 		if err.contains_text("Database file not found") \
 				or err.contains_text("Database is null") \
 				or err.contains_text("Response code = 401") \
-				or err.contains_text("INVALID_PASSWORD") \
-				or err.contains_text("USER_NOT_FOUND"):
+				or err.contains_text("Body received") \
+				or FAILED_LOGIN_CODES.any(func(failure: String) -> bool: return err.contains_text(failure)):
 			err.handled = true
 
 	gut.p("All steps passed.")

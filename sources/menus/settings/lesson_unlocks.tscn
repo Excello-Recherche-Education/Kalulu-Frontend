@@ -5,6 +5,7 @@
 [ext_resource type="Theme" uid="uid://dgm2dtg03o4y8" path="res://resources/themes/menu_theme.tres" id="3_theme"]
 [ext_resource type="Texture2D" uid="uid://ciey7plfxwjis" path="res://assets/menus/icons/close_window.svg" id="4_close"]
 [ext_resource type="Texture2D" uid="uid://c6wpjhisa1uxr" path="res://assets/menus/icons/delete.svg" id="5_trash"]
+[ext_resource type="Script" uid="uid://butr2cginorsi" path="res://sources/ui/fitted_button.gd" id="6_fitted"]
 
 [node name="LessonUnlocks" type="Control" unique_id=1854468896]
 visible = false
@@ -129,6 +130,7 @@ theme_type_variation = &"PanelLabel"
 text = "LEARNING_PROGRESS"
 
 [node name="ScrollContainer" type="ScrollContainer" parent="Card/Margin/Body" unique_id=795116931]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
@@ -197,8 +199,21 @@ resize_font_to_fit = true
 minimum_font_size = 28
 maximum_font_size = 58
 
+[node name="PackMissingLabel" type="Label" parent="Card/Margin/Body" unique_id=1290003401]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 160)
+layout_mode = 2
+size_flags_vertical = 3
+theme_type_variation = &"PanelLabel"
+text = "STUDENT_PACK_MISSING"
+autowrap_mode = 3
+resize_font_to_fit = true
+minimum_font_size = 28
+maximum_font_size = 42
+
 [node name="FooterRow" type="HBoxContainer" parent="Card/Margin/Body" unique_id=1222535824]
 layout_mode = 2
+theme_override_constants/separation = 40
 
 [node name="ChangeDeviceButton" type="Button" parent="Card/Margin/Body/FooterRow" unique_id=591465690]
 custom_minimum_size = Vector2(0, 88)
@@ -206,6 +221,15 @@ layout_mode = 2
 size_flags_horizontal = 0
 theme_type_variation = &"CardSecondaryButton"
 text = "CHANGE_DEVICE"
+
+[node name="LanguageButton" type="Button" parent="Card/Margin/Body/FooterRow" unique_id=1290003402]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(1200, 88)
+layout_mode = 2
+size_flags_horizontal = 0
+theme_type_variation = &"CardSecondaryButton"
+text = "STUDENT_LANGUAGE_BUTTON"
+script = ExtResource("6_fitted")
 
 [node name="DeviceSelectionContainer" type="PanelContainer" parent="." unique_id=1705961569]
 unique_name_in_owner = true
@@ -259,3 +283,4 @@ unique_name_in_owner = true
 [connection signal="pressed" from="Card/Margin/Body/HeaderRow/CloseButton" to="." method="_on_back_button_pressed"]
 [connection signal="pressed" from="Card/Margin/Body/DetailsRow/DeleteButton" to="." method="_on_delete_button_pressed"]
 [connection signal="pressed" from="Card/Margin/Body/FooterRow/ChangeDeviceButton" to="." method="_on_device_change_button_pressed"]
+[connection signal="pressed" from="Card/Margin/Body/FooterRow/LanguageButton" to="." method="_on_language_button_pressed"]

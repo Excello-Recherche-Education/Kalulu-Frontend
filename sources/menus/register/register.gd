@@ -92,6 +92,7 @@ var accepted_registration: TeacherSettings = null
 ]
 @onready var last_steps: Array[PackedScene] = [
 	preload("res://sources/menus/register/steps/credentials_step.tscn"),
+	preload("res://sources/menus/register/steps/password_step.tscn"),
 	preload("res://sources/menus/register/steps/general_conditions_step.tscn"),
 	preload("res://sources/menus/register/steps/recap_step.tscn")
 ]
@@ -353,11 +354,11 @@ func _submit() -> void:
 		Log.info("Register: Account already created, retrying the move of the guest's data")
 		await _finish_guest_registration()
 		return
-	Log.info("Register: Submitting registration for %s" % str(register_data.email))
+	Log.info("Register: Submitting registration for %s" % Log.mask_identifier(register_data.identifier()))
 	if mode == Mode.REGISTER_GUEST:
 		# Before the request, not after: its answer can be lost once the server has
 		# created the account, and this note is what lets the account claim the guest.
-		UserDataManager.note_guest_registration(register_data.email)
+		UserDataManager.note_guest_registration(register_data.identifier())
 	var res: Dictionary = await ServerManager.register(register_data.to_dict())
 	if res.code == ADDRESS_TAKEN_CODE and mode == Mode.REGISTER_GUEST \
 			and await _claim_existing_registration():
@@ -372,7 +373,15 @@ func _submit() -> void:
 
 	Log.info("Register: Registration request successful, saving data")
 	register_data.last_modified = res.body.last_modified
-	register_data.token = res.body.token
+	# The access token with its expiry and the refresh token, from a server with them.
+	register_data.take_tokens(res.body as Dictionary)
+	# The account's folder is named after its ID, which the answer gives in its token.
+	register_data.account_id = UserDataManagerClass.account_id_of(res.body as Dictionary)
+	# As the server normalised them.
+	if res.body.get("email") is String:
+		register_data.email = res.body.email
+	if res.body.get("phone") is String:
+		register_data.phone = res.body.phone
 	if mode == Mode.REGISTER_GUEST:
 		# Frozen as the server accepted it, so a retry cannot be steered by an answer
 		# changed afterwards: the account exists under this address, with these codes.
@@ -393,10 +402,11 @@ func _submit() -> void:
 ## else's account, and the ordinary "already used" failure is shown.
 func _claim_existing_registration() -> bool:
 	if not UserDataManager.is_guest() \
-			or UserDataManager.teacher_settings.registering_as != register_data.email:
+			or UserDataManager.teacher_settings.registering_as != register_data.identifier():
 		return false
-	Log.info("Register: %s is taken; checking whether it is this guest's own account" % register_data.email)
-	var signed_in: Dictionary = await ServerManager.login(register_data.email, register_data.password)
+	Log.info("Register: %s is taken; checking whether it is this guest's own account" % Log.mask_identifier(register_data.identifier()))
+	var signed_in: Dictionary = await ServerManager.login(register_data.identifier(), register_data.password,
+			register_data.phone_region)
 	if signed_in.code != 200 or not signed_in.body is Dictionary:
 		return false
 	if not UserDataManager.adopt_guest_for(signed_in.body as Dictionary):
