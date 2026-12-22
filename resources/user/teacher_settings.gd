@@ -18,7 +18,15 @@ const AVAILABLE_CODES: Array[int] = [123, 124, 125, 126, 132, 134, 135, 136, 142
 @export var account_type: AccountType
 @export var education_method: EducationMethod
 @export var students: Dictionary[int, Array] = {} # int (device): Array[StudentData]
+## The account's email address, "" for an account that signs in by phone only.
 @export var email: String
+## The account's mobile number in international form (E.164, "+33612345678"), as the
+## server normalised and stores it; "" for an account with no phone.
+@export var phone: String = ""
+## The account's ID on the server, which names its folder on this device
+## (UserDataManager.account_folder_name). 0 until the server has said it, for an
+## account saved by a 3.x version, which named the folder after the email.
+@export var account_id: int = 0
 @export var token: String
 @export var last_modified: String = ""
 @export var _language: String = "" # internal variable exported by the inspector
@@ -43,6 +51,11 @@ const AVAILABLE_CODES: Array[int] = [123, 124, 125, 126, 132, 134, 135, 136, 142
 
 var devices_count: int
 var password: String
+## The country picked next to the phone field at registration, an ISO 3166 code
+## ("FR"), for a number typed without its "+". Sent with it, never kept.
+var phone_region: String = ""
+## The phone number as the recap shows it ("+33 6 12 34 56 78"), from /check_identifier.
+var phone_display: String = ""
 ## The account's language: the interface's while this account is signed in, and the
 ## language a student is given until the educator chooses another one for them.
 ## Which pack is open is not decided here -- it follows the student who is playing,
@@ -68,8 +81,13 @@ func update_from_dict(dict: Dictionary) -> void:
 		account_type = dict.account_type
 	if dict.has("education_method"):
 		education_method = dict.education_method
+	# Either can be null now: an account has an email, a phone number, or both.
 	if dict.has("email"):
-		email = dict.email
+		email = dict.email if dict.email is String else ""
+	if dict.has("phone"):
+		phone = dict.phone if dict.phone is String else ""
+	if dict.has("ID") and (dict.ID is int or dict.ID is float) and int(dict.ID) > 0:
+		account_id = int(dict.ID)
 	if dict.has("token"):
 		token = dict.token
 	if dict.has("last_modified"):
@@ -160,15 +178,22 @@ func get_new_code() -> int:
 	return codes.pick_random()
 
 
+## The registration request: the account's identifier -- its email, its phone with
+## the country it was typed in, or both -- and everything /register takes with it.
 func to_dict() -> Dictionary:
 	var dict: Dictionary = {
 		"account_type": account_type,
-		"email": email,
 		"password": password,
 		"education_method": education_method,
 		"last_modified": last_modified,
 		"language": language
 	}
+	if not email.is_empty():
+		dict["email"] = email
+	if not phone.is_empty():
+		dict["phone"] = phone
+		if not phone_region.is_empty():
+			dict["phone_region"] = phone_region
 	
 	dict["students"] = {}
 	for device: int in students.keys():
@@ -211,6 +236,18 @@ func add_local_student(device: int) -> StudentData:
 	students[device].append(student_data)
 	last_modified = Time.get_datetime_string_from_system(true)
 	return student_data
+
+
+## What the account signs in with: its email, or its phone number for an account
+## that has none.
+func identifier() -> String:
+	return email if not email.is_empty() else phone
+
+
+## Whether the account has what it takes to sign in to a server: an identifier and
+## a token.
+func is_signed_in_account() -> bool:
+	return not identifier().is_empty() and not token.is_empty()
 
 
 func get_number_of_students() -> int:

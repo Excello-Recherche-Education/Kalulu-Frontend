@@ -6,8 +6,12 @@ const MUSIC_VOLUME_PROPERTY_NAME: String = "music_volume"
 const VOICE_VOLUME_PROPERTY_NAME: String = "voice_volume"
 const EFFECTS_VOLUME_PROPERTY_NAME: String = "effects_volume"
 ## The folder a guest account keeps its data in, under user://, where a registered
-## account uses its email address. Cannot clash with one: it has no "@".
+## account uses account_folder_name(). Cannot clash with one.
 const GUEST_FOLDER: String = "guest"
+## How a registered account's folder starts: "account_817" for the account whose ID
+## is 817. Versions 3.x named it after the email instead, which an account by phone
+## does not have; such a folder is moved on the first launch or sign-in with this one.
+const ACCOUNT_FOLDER_PREFIX: String = "account_"
 ## Left in a folder while a copy into it is under way, and removed once every file is
 ## in place. Only a folder carrying it is ever deleted to start a copy again: any other
 ## folder in the way holds somebody's data.
@@ -63,6 +67,7 @@ func _ready() -> void:
 	Log.info("UserDataManager initialization")
 	# Before the account is loaded, so it is loaded from where it now lives.
 	_complete_pending_registration()
+	_move_signed_in_account_folder()
 	if get_device_settings().teacher:
 		_load_teacher_settings()
 	apply_account_language()
@@ -155,9 +160,13 @@ func register(register_settings: TeacherSettings) -> bool:
 		Log.warn("UserDataManager: Register: Function called with invalid register_settings")
 		return false
 	
+	var folder: String = folder_of(register_settings)
+	if folder.is_empty():
+		Log.error("UserDataManager: Register: the account has neither an ID nor an email to name its folder")
+		return false
 	# Handles device settings
 	var device_settings: DeviceSettings = get_device_settings()
-	device_settings.teacher = register_settings.email
+	device_settings.teacher = folder
 	device_settings.device_id = 1
 	_save_device_settings()
 	
@@ -165,7 +174,7 @@ func register(register_settings: TeacherSettings) -> bool:
 	DirAccess.make_dir_recursive_absolute(get_teacher_folder())
 	teacher_settings = register_settings
 	save_teacher_settings()
-	Log.info("UserDataManager: Register successful for user %s" % Log.mask_email(register_settings.email))
+	Log.info("UserDataManager: Register successful for user %s" % Log.mask_identifier(register_settings.identifier()))
 	return true
 
 
@@ -179,8 +188,10 @@ func login(infos: Dictionary) -> bool:
 		Log.error("UserDataManager: User cannot login because they have no _device_settings.")
 		return false
 	
-	if not infos.has("email") or not infos.email:
-		Log.error("UserDataManager: User cannot login because they have no infos.")
+	var email: String = infos.email if infos.get("email") is String else ""
+	var phone: String = infos.phone if infos.get("phone") is String else ""
+	if email.is_empty() and phone.is_empty():
+		Log.error("UserDataManager: User cannot login because the server sent neither an email nor a phone.")
 		return false
 	
 	if not infos.has("account_type"):
@@ -194,6 +205,12 @@ func login(infos: Dictionary) -> bool:
 	if not infos.has("token") or not infos.token:
 		Log.error("UserDataManager: User cannot login because they have no token.")
 		return false
+
+	var account_id: int = account_id_of(infos)
+	if account_id <= 0:
+		Log.error("UserDataManager: User cannot login because the server's answer names no account.")
+		return false
+	var folder: String = account_folder_name(account_id)
 	
 	# A guest on this device registered as this account, whose answer was lost --
 	# or registered and not yet moved -- becomes the account's data here, rather than
@@ -202,10 +219,15 @@ func login(infos: Dictionary) -> bool:
 	# Where the system refused the move, the account still lives in the guest folder
 	# until a later launch moves it; pointing the device at an empty folder instead
 	# would hide all of it.
-	var unmoved: bool = adopted and _guest_folder_holds_account(str(infos.email))
+	var unmoved: bool = adopted and _guest_folder_holds_account(folder)
+	if not adopted:
+		# Signed in here before by a 3.x version, the account's data is in a folder
+		# named after its email. It moves to its ID's now, or stays where it is until
+		# a later sign-in when the system refuses the move.
+		folder = _move_legacy_account_folder(email, account_id)
 
 	# Handles device settings
-	_device_settings.teacher = GUEST_FOLDER if unmoved else str(infos.email)
+	_device_settings.teacher = GUEST_FOLDER if unmoved else folder
 	_save_device_settings()
 	
 	var path: String = get_teacher_settings_path()
@@ -220,14 +242,117 @@ func login(infos: Dictionary) -> bool:
 				["res://resources/user/student_data.gd"]) as TeacherSettings
 	
 	teacher_settings.update_from_dict(infos)
+	# Not in update_from_dict for an answer without it: /login names the account in
+	# its token only.
+	teacher_settings.account_id = account_id
 	save_teacher_settings()
 	
 	if teacher_settings.students.keys().size() == 1:
 		set_device_id(teacher_settings.students.keys()[0] as int)
 	apply_account_language()
 	
-	Log.info("UserDataManager: Login successful for teacher %s" % Log.mask_email(infos.email))
+	Log.info("UserDataManager: Login successful for teacher %s" % Log.mask_identifier(email if not email.is_empty() else phone))
 	return true
+
+
+## The folder of the account whose ID on the server is `account_id`, under user://.
+static func account_folder_name(account_id: int) -> String:
+	return "%s%d" % [ACCOUNT_FOLDER_PREFIX, account_id]
+
+
+## The folder `settings` keeps its data in: its ID's, or its email's for an account
+## a 3.x version saved and that has no ID yet. "" when it has neither.
+static func folder_of(settings: TeacherSettings) -> String:
+	if settings.account_id > 0:
+		return account_folder_name(settings.account_id)
+	return settings.email
+
+
+## The account a sign-in answer is about: its "ID" when it gives one, otherwise the
+## one its token names (/login and /register name it nowhere else). 0 when neither does.
+static func account_id_of(infos: Dictionary) -> int:
+	var id: Variant = infos.get("ID")
+	if (id is int or id is float) and int(id) > 0:
+		return int(id)
+	return account_id_from_token(str(infos.get("token", "")))
+
+
+## The account ID a server token carries, 0 when it is not one.
+##
+## Read, not verified: the token is the server's to check, and this only tells the
+## device which folder is the account's. Every token the server issues, a 3.x one
+## included, carries the account's "ID" in its payload.
+static func account_id_from_token(token: String) -> int:
+	var parts: PackedStringArray = token.split(".")
+	if parts.size() != 3 or parts[1].is_empty():
+		return 0
+	var payload: String = parts[1].replace("-", "+").replace("_", "/")
+	while payload.length() % 4 != 0:
+		payload += "="
+	var parsed: Variant = JSON.parse_string(Marshalls.base64_to_raw(payload).get_string_from_utf8())
+	if not (parsed is Dictionary):
+		return 0
+	var id: Variant = (parsed as Dictionary).get("ID")
+	if (id is int or id is float) and int(id) > 0:
+		return int(id)
+	return 0
+
+
+## Moves the folder a 3.x version kept the account `account_id` in, named after its
+## `email`, to the account's own, and returns the folder the account is in now.
+##
+## Never loses or mixes anything: the folder is renamed, or copied where renaming is
+## refused (see _move_directory), and the email's is only deleted once the copy is
+## whole. When the account's folder exists already -- signed in by this version
+## before, while a 3.x copy stayed behind -- the account keeps its own and the old one
+## is left untouched. When the move fails the account stays in the old folder, and
+## the next launch or sign-in tries again.
+func _move_legacy_account_folder(email: String, account_id: int) -> String:
+	var target: String = account_folder_name(account_id)
+	if email.is_empty():
+		return target
+	var legacy_path: String = "user://".path_join(email)
+	var target_path: String = "user://".path_join(target)
+	if not DirAccess.dir_exists_absolute(legacy_path) \
+			or FileAccess.file_exists(legacy_path.path_join(MOVED_MARKER)):
+		return target
+	if DirAccess.dir_exists_absolute(target_path) \
+			and not FileAccess.file_exists(target_path.path_join(INCOMPLETE_COPY_MARKER)):
+		Log.warn("UserDataManager: %s and %s both exist; the account keeps %s, the other is left as it is"
+				% [legacy_path, target_path, target_path])
+		return target
+	var move_error: Error = _move_directory(legacy_path, target_path)
+	if move_error != OK:
+		Log.warn("UserDataManager: Cannot move %s to %s yet: %s" % [legacy_path, target_path, error_string(move_error)])
+		return email
+	Log.info("UserDataManager: The account's data moved from %s to %s" % [legacy_path, target_path])
+	return target
+
+
+## Moves the signed-in account's folder to its ID's at launch, for a device a 3.x
+## version signed in -- the device stays signed in through the update, so no sign-in
+## would ever do it. The ID comes from the token kept in the account's settings.
+func _move_signed_in_account_folder() -> void:
+	var folder: String = get_device_settings().teacher
+	if folder.is_empty() or folder == GUEST_FOLDER or folder.begins_with(ACCOUNT_FOLDER_PREFIX):
+		return
+	var path: String = _get_teacher_settings_path(folder)
+	if not FileAccess.file_exists(path):
+		return
+	var held: TeacherSettings = safe_load_and_fix_resource(path,
+			["res://resources/user/children_data.gd"],
+			["res://resources/user/student_data.gd"], true) as TeacherSettings
+	if not held:
+		return
+	var account_id: int = held.account_id if held.account_id > 0 else account_id_from_token(held.token)
+	if account_id <= 0:
+		Log.warn("UserDataManager: The account in %s names no ID; its folder stays where it is" % folder)
+		return
+	var moved_to: String = _move_legacy_account_folder(folder, account_id)
+	if moved_to == folder:
+		return
+	_device_settings.teacher = moved_to
+	_save_device_settings()
 
 
 ## Safely loads a resource from the given path.  
@@ -438,6 +563,8 @@ func create_guest(settings: TeacherSettings) -> bool:
 
 	settings.is_guest = true
 	settings.email = ""
+	settings.phone = ""
+	settings.account_id = 0
 	settings.token = ""
 	settings.registering_as = ""
 	settings.last_modified = Time.get_datetime_string_from_system(true)
@@ -478,7 +605,7 @@ func resume_guest() -> bool:
 	if not teacher_settings:
 		# _load_teacher_settings has already signed the device out and said why.
 		return false
-	if not teacher_settings.is_guest and (teacher_settings.email.is_empty() or teacher_settings.token.is_empty()):
+	if not teacher_settings.is_guest and not teacher_settings.is_signed_in_account():
 		Log.error("UserDataManager: ResumeGuest: the guest folder holds neither a guest nor an account")
 		teacher_settings = null
 		_device_settings.teacher = ""
@@ -491,55 +618,66 @@ func resume_guest() -> bool:
 		Log.info("UserDataManager: Guest account resumed")
 	else:
 		Log.info("UserDataManager: Account %s resumed from the guest folder it has not left yet"
-				% Log.mask_email(teacher_settings.email))
+				% Log.mask_identifier(teacher_settings.identifier()))
 	return true
 
 
-## Notes, on the guest, the address it is about to be registered under.
+## Notes, on the guest, the identifier it is about to be registered under: the email
+## or the phone number in international form, as the server normalised it.
 ##
 ## Written before the request goes out, because its answer can be lost -- a timeout,
 ## the app killed in the background -- after the server has created the account. The
 ## note is what lets that account claim this guest later; see adopt_guest_for.
-func note_guest_registration(email: String) -> void:
+func note_guest_registration(identifier: String) -> void:
 	if not is_guest():
 		return
-	teacher_settings.registering_as = email
+	teacher_settings.registering_as = identifier
 	save_teacher_settings()
 
 
 ## Joins this device's guest to the account just signed in, when the guest is that
 ## account's. Returns true when it did.
 ##
-## The guest is the account's when it was being registered under this address --
-## the answer lost, the account created anyway -- or was registered and not yet
-## moved. Its codes must also be exactly the account's: the registration sent them,
-## so a different set means a different account, whatever the address says.
+## The guest is the account's when it was being registered under this account's email
+## or phone -- the answer lost, the account created anyway -- or was registered as
+## this account and not yet moved. Its codes must also be exactly the account's: the
+## registration sent them, so a different set means a different account, whatever
+## the identifier says.
 ##
 ## Never on a matching set of codes alone. They are drawn from 90, so on a shared
 ## tablet another teacher's account could hold the same ones, and would quietly
 ## take this guest's children's progress with it.
 func adopt_guest_for(infos: Dictionary) -> bool:
-	var email: String = str(infos.get("email", ""))
+	var email: String = infos.email if infos.get("email") is String else ""
+	var phone: String = infos.phone if infos.get("phone") is String else ""
+	var account_id: int = account_id_of(infos)
 	var path: String = _get_teacher_settings_path(GUEST_FOLDER)
-	if email.is_empty() or not guest_exists():
+	if (email.is_empty() and phone.is_empty()) or account_id <= 0 or not guest_exists():
 		return false
 	var guest: TeacherSettings = safe_load_and_fix_resource(path,
 			["res://resources/user/children_data.gd"],
 			["res://resources/user/student_data.gd"], true) as TeacherSettings
 	if not guest:
 		return false
-	var claimed: bool = guest.registering_as == email if guest.is_guest else guest.email == email
+	var claimed: bool = false
+	if guest.is_guest:
+		claimed = not guest.registering_as.is_empty() and guest.registering_as in [email, phone]
+	else:
+		claimed = guest.account_id == account_id or (guest.account_id <= 0 and not email.is_empty() and guest.email == email)
 	if not claimed:
 		return false
+	var identifier: String = email if not email.is_empty() else phone
 	if not same_codes(guest, infos.get("students", {})):
-		Log.warn("UserDataManager: AdoptGuest: %s does not hold the guest's codes; the guest stays" % Log.mask_email(email))
+		Log.warn("UserDataManager: AdoptGuest: %s does not hold the guest's codes; the guest stays" % Log.mask_identifier(identifier))
 		return false
 	var registered: TeacherSettings = guest.detached_copy()
 	registered.email = email
+	registered.phone = phone
+	registered.account_id = account_id
 	registered.token = str(infos.get("token", ""))
 	if infos.has("last_modified") and infos.last_modified is String:
 		registered.last_modified = infos.last_modified
-	Log.info("UserDataManager: The guest on this device belongs to %s; joining it" % Log.mask_email(email))
+	Log.info("UserDataManager: The guest on this device belongs to %s; joining it" % Log.mask_identifier(identifier))
 	return register_guest(registered)
 
 
@@ -586,11 +724,13 @@ static func same_codes(settings: TeacherSettings, students: Variant) -> bool:
 ## The synchronization that follows pushes the progress up: the server has none for
 ## these students yet, so every local timestamp is newer than its.
 ##
-## `registered` must carry the email, the token and the server's last_modified.
+## `registered` must carry the account's ID, its email or phone, the token and the
+## server's last_modified.
 func register_guest(registered: TeacherSettings) -> bool:
-	if not registered or registered.email.is_empty() or registered.token.is_empty():
+	if not registered or not registered.is_signed_in_account() or registered.account_id <= 0:
 		Log.error("UserDataManager: RegisterGuest: the registration is incomplete")
 		return false
+	var folder: String = folder_of(registered)
 	registered.is_guest = false
 	registered.registering_as = ""
 	registered.student_languages_to_send = true
@@ -601,18 +741,18 @@ func register_guest(registered: TeacherSettings) -> bool:
 		# Nothing left to move: an earlier attempt moved it and stopped before the
 		# device followed, or there was no guest data at all. Never delete anything
 		# here -- the account's folder may hold the guest's progress already.
-		var account_folder: String = "user://".path_join(registered.email)
+		var account_folder: String = "user://".path_join(folder)
 		DirAccess.make_dir_recursive_absolute(account_folder)
-		var late_error: Error = ResourceSaver.save(registered, _get_teacher_settings_path(registered.email))
+		var late_error: Error = ResourceSaver.save(registered, _get_teacher_settings_path(folder))
 		if late_error != OK:
 			Log.error("UserDataManager: RegisterGuest: cannot save the account: %s" % error_string(late_error))
 			return false
 		teacher_settings = registered
-		_point_device_at(registered.email)
+		_point_device_at(folder)
 		return true
 
 	# Step 0.
-	_device_settings.pending_account = registered.email
+	_device_settings.pending_account = folder
 	_save_device_settings()
 
 	# Step 1.
@@ -624,7 +764,7 @@ func register_guest(registered: TeacherSettings) -> bool:
 		_save_device_settings()
 		return false
 	teacher_settings = registered
-	Log.info("UserDataManager: Guest account registered as %s" % Log.mask_email(registered.email))
+	Log.info("UserDataManager: Guest account registered as %s" % Log.mask_identifier(registered.identifier()))
 
 	# Steps 2 and 3.
 	_complete_pending_registration()
@@ -642,18 +782,20 @@ func register_guest(registered: TeacherSettings) -> bool:
 ##   it can be the account's own folder, made by signing in to it meanwhile.
 ## - The guest folder is only deleted once a full copy of it exists.
 func _complete_pending_registration() -> void:
-	var email: String = get_device_settings().pending_account
-	if email.is_empty():
+	# The account's folder name: account_<ID>, or an email for a registration a 3.x
+	# version left pending.
+	var folder: String = get_device_settings().pending_account
+	if folder.is_empty():
 		return
 	var guest_folder: String = "user://".path_join(GUEST_FOLDER)
-	var account_folder: String = "user://".path_join(email)
+	var account_folder: String = "user://".path_join(folder)
 	var already_moved: bool = not DirAccess.dir_exists_absolute(guest_folder) \
 			or FileAccess.file_exists(guest_folder.path_join(MOVED_MARKER))
 	if not already_moved:
-		if not _guest_folder_holds_account(email):
+		if not _guest_folder_holds_account(folder):
 			# Step 1 never happened: there is no account here to move. The guest keeps
-			# the address on it, for adopt_guest_for.
-			Log.info("UserDataManager: Registration as %s never reached this device; dropping the note" % Log.mask_email(email))
+			# the identifier on it, for adopt_guest_for.
+			Log.info("UserDataManager: Registration as %s never reached this device; dropping the note" % folder)
 			_device_settings.pending_account = ""
 			_save_device_settings()
 			return
@@ -673,36 +815,36 @@ func _complete_pending_registration() -> void:
 			# The account works from the guest folder meanwhile; the next launch tries again.
 			Log.warn("UserDataManager: Cannot move the registered guest to %s yet: %s"
 					% [account_folder, error_string(move_error)])
-			if _device_settings.teacher == email:
+			if _device_settings.teacher == folder:
 				_device_settings.teacher = GUEST_FOLDER
 				_save_device_settings()
 			return
-	if not FileAccess.file_exists(_get_teacher_settings_path(email)):
-		Log.error("UserDataManager: Pending registration for %s, but its folder holds no account" % Log.mask_email(email))
+	if not FileAccess.file_exists(_get_teacher_settings_path(folder)):
+		Log.error("UserDataManager: Pending registration for %s, but its folder holds no account" % folder)
 		_device_settings.pending_account = ""
 		_save_device_settings()
 		return
-	_point_device_at(email)
+	_point_device_at(folder)
 
 
-## Whether the guest folder holds the account registered as `email`: step 1 done.
-func _guest_folder_holds_account(email: String) -> bool:
+## Whether the guest folder holds the account whose folder is `folder`: step 1 done.
+func _guest_folder_holds_account(folder: String) -> bool:
 	var path: String = _get_teacher_settings_path(GUEST_FOLDER)
 	if not FileAccess.file_exists(path):
 		return false
 	var held: TeacherSettings = safe_load_and_fix_resource(path,
 			["res://resources/user/children_data.gd"],
 			["res://resources/user/student_data.gd"], true) as TeacherSettings
-	return held != null and not held.is_guest and held.email == email and not held.token.is_empty()
+	return held != null and not held.is_guest and folder_of(held) == folder and not held.token.is_empty()
 
 
 ## Points the device at an account's folder and clears any pending registration.
-func _point_device_at(email: String) -> void:
-	if _device_settings.teacher == GUEST_FOLDER or _device_settings.teacher == email:
-		_device_settings.teacher = email
+func _point_device_at(folder: String) -> void:
+	if _device_settings.teacher == GUEST_FOLDER or _device_settings.teacher == folder:
+		_device_settings.teacher = folder
 	_device_settings.pending_account = ""
 	_save_device_settings()
-	Log.info("UserDataManager: Registered guest now lives at %s" % "user://".path_join(Log.mask_email(email)))
+	Log.info("UserDataManager: Registered guest now lives at %s" % "user://".path_join(folder))
 
 
 ## Moves a folder, by renaming it where the system allows and by copying it where it
@@ -1075,6 +1217,9 @@ func _load_teacher_settings() -> void:
 		teacher_settings = safe_load_and_fix_resource(get_teacher_settings_path(),
 				["res://resources/user/children_data.gd"],
 				["res://resources/user/student_data.gd"]) as TeacherSettings
+		if teacher_settings and teacher_settings.account_id <= 0 and not teacher_settings.is_guest:
+			# Saved by a 3.x version, which kept no ID: its token has it.
+			teacher_settings.account_id = account_id_from_token(teacher_settings.token)
 	else:
 		Log.warn("UserDataManager: Teacher settings file not found at %s" % ProjectSettings.globalize_path(get_teacher_settings_path()))
 	if not teacher_settings:
