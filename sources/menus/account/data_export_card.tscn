@@ -1,0 +1,72 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://d16xuxoji4gvr" path="res://sources/menus/account/data_export_card.gd" id="1_card"]
+[ext_resource type="Script" uid="uid://butr2cginorsi" path="res://sources/ui/fitted_button.gd" id="2_fitted"]
+
+[node name="DataExportCard" type="PanelContainer"]
+theme_type_variation = &"Card"
+script = ExtResource("1_card")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 2
+theme_override_constants/margin_left = 80
+theme_override_constants/margin_top = 42
+theme_override_constants/margin_right = 80
+theme_override_constants/margin_bottom = 42
+
+[node name="Body" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="DataExportHeading" type="Label" parent="Margin/Body"]
+layout_mode = 2
+theme_type_variation = &"CardHeading"
+text = "DATA_EXPORT_TITLE"
+autowrap_mode = 3
+
+[node name="DataExportInfoLabel" type="Label" parent="Margin/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CardLabel"
+autowrap_mode = 3
+
+[node name="DataExportStatusLabel" type="Label" parent="Margin/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CardBody"
+theme_override_colors/font_color = Color(0.505882, 0.164706, 0.501961, 1)
+autowrap_mode = 3
+
+[node name="Buttons" type="HBoxContainer" parent="Margin/Body"]
+layout_mode = 2
+theme_override_constants/separation = 40
+
+[node name="DownloadMyDataButton" type="Button" parent="Margin/Body/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(820, 140)
+layout_mode = 2
+theme_type_variation = &"PrimaryButton"
+text = "DOWNLOAD_MY_DATA"
+script = ExtResource("2_fitted")
+
+[node name="DataExportDownloadButton" type="Button" parent="Margin/Body/Buttons"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(820, 140)
+layout_mode = 2
+theme_type_variation = &"PrimaryButton"
+text = "RESEARCH_DOWNLOAD"
+script = ExtResource("2_fitted")
+
+[node name="DataExportMessageLabel" type="Label" parent="Margin/Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"CardLabel"
+autowrap_mode = 3
+
+[node name="DataExportPollTimer" type="Timer" parent="."]
+unique_name_in_owner = true
+
+[connection signal="pressed" from="Margin/Body/Buttons/DownloadMyDataButton" to="." method="_on_download_my_data_button_pressed"]
+[connection signal="pressed" from="Margin/Body/Buttons/DataExportDownloadButton" to="." method="_on_download_button_pressed"]

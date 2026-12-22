@@ -190,12 +190,12 @@ func test_the_app_never_sends_a_researcher_s_student_routes() -> void:
 	UserDataManager.teacher_settings = _researcher()
 	var server: ServerManagerClass = ServerManager as ServerManagerClass
 	for route: String in ["pull_timestamps", "add_student", "dashboard_user", "raw_log_upload_url",
-			"set_student_research_sharing", "request_data_export"]:
+			"set_student_research_sharing"]:
 		assert_true(server._refused_for_researcher(route), "%s is a student route" % route)
 		assert_eq(server.code, ServerManagerClass.ROLE_FORBIDDEN_CODE)
 		assert_eq(server.json.get("error_code"), "ROLE_FORBIDDEN")
 	for route: String in ["login", "refresh", "logout", "get_user_data", "delete_account", "set_language",
-			"accept_researcher_terms"]:
+			"accept_researcher_terms", "accept_terms", "request_data_export", "data_export_status"]:
 		assert_false(server._refused_for_researcher(route), "%s is open to a researcher" % route)
 	_accept_warnings()
 

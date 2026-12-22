@@ -24,6 +24,7 @@
 [ext_resource type="PackedScene" path="res://sources/menus/account/legal_documents_card.tscn" id="24_documents"]
 [ext_resource type="PackedScene" path="res://sources/menus/account/consent_overlay.tscn" id="25_consent"]
 [ext_resource type="Script" uid="uid://butr2cginorsi" path="res://sources/ui/fitted_button.gd" id="26_fitted"]
+[ext_resource type="PackedScene" path="res://sources/menus/account/data_export_card.tscn" id="27_data"]
 
 [node name="TeacherSettings" type="Control" unique_id=149147235]
 layout_mode = 3
@@ -514,6 +515,10 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 40
+
+[node name="DataExportCard" parent="AccountOverlay/Page/Scroll/AccountSections" instance=ExtResource("27_data")]
+unique_name_in_owner = true
+layout_mode = 2
 
 [node name="LegalDocumentsCard" parent="AccountOverlay/Page/Scroll/AccountSections" instance=ExtResource("24_documents")]
 unique_name_in_owner = true

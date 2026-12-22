@@ -84,6 +84,7 @@ var research_badge: CountBadge
 ## The account's page: the documents it accepted, its data, its identifier.
 @onready var account_overlay: Control = %AccountOverlay
 @onready var legal_documents_card: LegalDocumentsCard = %LegalDocumentsCard
+@onready var data_export_card: DataExportCard = %DataExportCard
 ## Says newer documents wait, until they are accepted.
 @onready var consent_banner: PanelContainer = %ConsentBanner
 @onready var consent_banner_label: Label = %ConsentBannerLabel
@@ -242,8 +243,16 @@ func _refresh_consents() -> void:
 		consent_overlay.open_for(UserDataManager.teacher_settings)
 
 
+## The account's page, with where its data export stands, read when it opens.
+func _open_account_page() -> void:
+	account_overlay.show()
+	await data_export_card.refresh()
+
+
 func _on_account_close_button_pressed() -> void:
 	account_overlay.hide()
+	# Nothing is watched behind a closed page.
+	data_export_card.poll_timer.stop()
 
 
 func _on_consent_review_requested() -> void:
@@ -480,7 +489,7 @@ func _on_light_graphics_label_gui_input(event: InputEvent) -> void:
 func _on_overflow_menu_id_pressed(id: int) -> void:
 	match id:
 		OverflowItem.MY_ACCOUNT:
-			account_overlay.show()
+			_open_account_page()
 		OverflowItem.CHANGE_LANGUAGE:
 			_on_change_language_button_pressed()
 		OverflowItem.LOGOUT:

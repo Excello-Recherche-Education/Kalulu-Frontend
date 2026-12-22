@@ -123,7 +123,7 @@ const RESEARCHER_ROUTES: PackedStringArray = ["health", "language", "checkemail"
 		"refresh", "logout", "get_user_data", "delete_account", "get_language", "set_language",
 		"accept_researcher_terms", "accept_terms", "research_code", "regenerate_research_code", "research_share_request",
 		"research_shares", "answer_research_share", "end_research_share", "request_research_export",
-		"research_export_status", "research_export_download"]
+		"research_export_status", "research_export_download", "request_data_export", "data_export_status"]
 ## What the server answers a route this account's role may not call, and what the app
 ## answers in its place for a researcher.
 const ROLE_FORBIDDEN_CODE: int = 403
@@ -612,6 +612,24 @@ func accept_terms(terms_version: String, privacy_policy_version: String) -> Dict
 		data["privacy_policy_version"] = privacy_policy_version
 	Log.info("ServerManager: Documents accepted: %s" % ", ".join(PackedStringArray(data.keys())))
 	await _post_json_request("accept_terms", data)
+	return _response()
+
+
+## Asks for the account's own data export -- everything the server holds about the
+## account, as one ZIP built in the background. 202 with its id; asking while one is
+## being built answers that one. Both roles.
+func request_data_export() -> Dictionary:
+	loading_rect.show()
+	Log.info("ServerManager: Data export of the account requested")
+	await _post_json_request("request_data_export", {})
+	return _response()
+
+
+## Where the account's export `export_id` stands, or the latest one for 0. A ready
+## export carries a download link valid a few minutes, asked for again for another.
+func data_export_status(export_id: int = 0) -> Dictionary:
+	var params: Dictionary = {"id": export_id} if export_id > 0 else {}
+	await _get_request("data_export_status", params)
 	return _response()
 
 

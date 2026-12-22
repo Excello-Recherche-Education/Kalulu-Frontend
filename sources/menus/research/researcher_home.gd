@@ -28,6 +28,8 @@ const SIGNED_OUT_SCENE_PATH: String = EntryFlow.WELCOME_SCENE_PATH
 @onready var export_card: ResearchExportCard = %ExportCard
 ## The terms of use and privacy policy the account accepted, and the newer ones.
 @onready var legal_documents_card: LegalDocumentsCard = %LegalDocumentsCard
+## The researcher's own account data, apart from the research export above it.
+@onready var data_export_card: DataExportCard = %DataExportCard
 @onready var consent_overlay: ConsentOverlay = %ConsentOverlay
 @onready var sharing_panel: ResearchSharingPanel = %SharingPanel
 @onready var menu_button: Button = %MenuButton
@@ -68,6 +70,8 @@ func _refresh() -> void:
 		await sharing_panel.refresh()
 	if is_inside_tree() and UserDataManager.is_researcher():
 		await export_card.refresh()
+	if is_inside_tree() and UserDataManager.is_researcher():
+		await data_export_card.refresh()
 
 
 ## Writes who the account is: the declared name and institution, which are what an
