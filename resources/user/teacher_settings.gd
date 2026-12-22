@@ -27,7 +27,18 @@ const AVAILABLE_CODES: Array[int] = [123, 124, 125, 126, 132, 134, 135, 136, 142
 ## (UserDataManager.account_folder_name). 0 until the server has said it, for an
 ## account saved by a 3.x version, which named the folder after the email.
 @export var account_id: int = 0
+## The access token: a 3.x token without expiry on an account signed in before this
+## version, a 1-hour one since (see token_expires_at). Kept, like the refresh token,
+## in the app's own storage: Godot reaches no platform keystore without a native
+## plugin.
 @export var token: String
+## When the access token expires, ISO 8601 UTC as the server writes it; "" for a 3.x
+## token, which never does.
+@export var token_expires_at: String = ""
+## The single-use token that gets the next access token (/refresh), "" until the
+## device has one. Each refresh replaces it.
+@export var refresh_token: String = ""
+@export var refresh_token_expires_at: String = ""
 @export var last_modified: String = ""
 @export var _language: String = "" # internal variable exported by the inspector
 @export var server_language_validated: bool = false:
@@ -90,6 +101,7 @@ func update_from_dict(dict: Dictionary) -> void:
 		account_id = int(dict.ID)
 	if dict.has("token"):
 		token = dict.token
+	take_tokens(dict)
 	if dict.has("last_modified"):
 		last_modified = dict.last_modified
 	if dict.has("language") and not dict.language == null and dict.language is String and dict.language in Utils.SUPPORTED_LOCALES.keys():
@@ -236,6 +248,27 @@ func add_local_student(device: int) -> StudentData:
 	students[device].append(student_data)
 	last_modified = Time.get_datetime_string_from_system(true)
 	return student_data
+
+
+## Stores the token fields of a sign-in or /refresh answer: the access token and its
+## expiry, the refresh token and its. Fields the answer does not carry are left as
+## they are, so a 3.x answer (a token alone) keeps no stale expiry either.
+func take_tokens(dict: Dictionary) -> void:
+	if dict.get("token") is String:
+		token = dict.token
+		token_expires_at = dict.token_expires_at if dict.get("token_expires_at") is String else ""
+	if dict.get("refresh_token") is String:
+		refresh_token = dict.refresh_token
+		refresh_token_expires_at = dict.refresh_token_expires_at if dict.get("refresh_token_expires_at") is String else ""
+
+
+## Forgets every token: the account is signed out of the server, and only a sign-in
+## brings it back.
+func forget_tokens() -> void:
+	token = ""
+	token_expires_at = ""
+	refresh_token = ""
+	refresh_token_expires_at = ""
 
 
 ## What the account signs in with: its email, or its phone number for an account

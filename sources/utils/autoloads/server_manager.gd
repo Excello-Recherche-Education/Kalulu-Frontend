@@ -2,6 +2,12 @@ class_name ServerManagerClass
 extends CanvasLayer
 
 signal request_completed(success: bool, code: int, body: Dictionary)
+## The server no longer takes this device's tokens: revoked, invalid, or a refresh
+## that failed. `reason` is the server's error_code. UserDataManager signs the device
+## out of the server on it.
+signal session_ended(reason: String)
+## A refresh has finished, for a request that was waiting on the one in flight.
+signal refresh_finished(refreshed: bool)
 signal internet_check_completed(has_access: bool)
 
 ## What stopped a request that never reached the server.
@@ -110,6 +116,17 @@ const GUEST_ROUTES: PackedStringArray = ["language", "checkemail", "check_identi
 ## What a refused guest request answers, in place of the server's 401. Not 401: a
 ## caller reading that as "the account is gone" would sign the guest out.
 const GUEST_REFUSED_CODE: int = 403
+## The routes that take no access token: signing in and registering, their checks,
+## the password resets, and the token routes themselves. Nothing is refreshed before
+## them, and their 401s are about what was typed, never about the session.
+const SESSION_FREE_ROUTES: PackedStringArray = ["checkemail", "check_identifier", "register", "login",
+		"forgot", "refresh", "logout", "attestation_challenge", "request_reset_code", "reset_with_code"]
+## The 401s that mean the device's session is over (identity contract, "What the app
+## does on a 401"). TOKEN_EXPIRED is not one: it is refreshed, and the request sent again.
+const SESSION_OVER_CODES: PackedStringArray = ["TOKEN_REVOKED", "TOKEN_INVALID", "TOKEN_MISSING", "REFRESH_TOKEN_INVALID"]
+## How long before its expiry an access token is refreshed, saving the round trip of
+## a refused request.
+const REFRESH_AHEAD_SECONDS: int = 60
 
 # Response from the last request
 var success: bool
@@ -153,6 +170,16 @@ var system_proxy: Dictionary = {}
 ## Whether that lookup has happened. Kept apart from the result, which is empty both
 ## before it runs and when it finds nothing.
 var system_proxy_lookup_done: bool = false
+## True while a /refresh is in flight. One at a time: each refresh token is good once,
+## and a second request with the same one would read as stolen and sign the device out.
+var refreshing: bool = false
+var _last_refresh_ok: bool = false
+## Set once this run found the server has no /refresh (a server from before expiring
+## tokens), so a 3.x token is not offered for exchange on every request.
+var legacy_exchange_unavailable: bool = false
+## What sends a /refresh when set: a stand-in a test puts there, since a refresh must
+## never reach a real server from the tests. Unset, it is `_post_json_now`.
+var refresh_sender: Callable = Callable()
 
 @onready var internet_check: HTTPRequest = $InternetCheck
 @onready var http_request: HTTPRequest = $HTTPRequest
@@ -465,6 +492,29 @@ func reset_password(mail: String) -> Dictionary:
 	return _response()
 
 
+## Signs this device out of the server: its refresh token, and every earlier one of
+## the same sign-in, stop working. Possession of the refresh token is enough, so it
+## works with an expired access token. With `all_devices`, signs out every device of
+## the account, this one included; that needs a valid access token.
+func logout(all_devices: bool = false) -> Dictionary:
+	loading_rect.show()
+	var settings: TeacherSettings = UserDataManager.teacher_settings
+	if all_devices:
+		Log.warn("ServerManager: Sign-out of every device requested")
+		await _in_session("logout_all_devices", func() -> void: await _post_json_now("logout", {"all_devices": true}))
+	else:
+		var refresh_token: String = settings.refresh_token if settings else ""
+		if refresh_token.is_empty():
+			# A 3.x token, or none: nothing on the server to revoke for this device alone.
+			reset_result()
+			code = 200
+			success = true
+			loading_rect.hide()
+			return _response()
+		await _post_json_now("logout", {"refresh_token": refresh_token})
+	return _response()
+
+
 func delete_account() -> Dictionary:
 	loading_rect.show()
 	Log.warn("ServerManager: Delete account request initiated")
@@ -535,6 +585,111 @@ func set_student_language(student_code: int, locale: String) -> Dictionary:
 	return _response()
 
 #region Sender functions
+
+func _get_request(uri: String, params: Dictionary) -> void:
+	await _in_session(uri, func() -> void: await _get_now(uri, params))
+
+
+func _post_request(uri: String, params: Dictionary) -> void:
+	await _in_session(uri, func() -> void: await _post_now(uri, params))
+
+
+func _post_json_request(uri: String, data: Dictionary) -> void:
+	await _in_session(uri, func() -> void: await _post_json_now(uri, data))
+
+
+func _delete_request(uri: String, params: Dictionary = {}) -> void:
+	await _in_session(uri, func() -> void: await _delete_now(uri, params))
+
+
+## Sends a request with the device's session kept alive around it: the 3.x token
+## exchanged once, the access token refreshed shortly before it expires, and a
+## request refused with TOKEN_EXPIRED refreshed and sent again, once. A refusal that
+## means the session is over ends it (session_ended).
+func _in_session(uri: String, send: Callable) -> void:
+	var in_session: bool = not uri in SESSION_FREE_ROUTES and _has_session()
+	if in_session:
+		await _keep_session_fresh()
+	await send.call()
+	if not in_session or code != 401:
+		return
+	var error_code: String = _error_code()
+	if error_code == "TOKEN_EXPIRED":
+		Log.info("ServerManager: The access token expired; refreshing it and sending '%s' again" % uri)
+		if not await refresh_session():
+			# The refresh's own answer stands: no connection reads as no connection,
+			# and a refused refresh has ended the session already.
+			return
+		await send.call()
+		error_code = _error_code() if code == 401 else ""
+	if code == 401 and error_code in SESSION_OVER_CODES:
+		_end_session(error_code)
+
+
+func _has_session() -> bool:
+	var settings: TeacherSettings = UserDataManager.teacher_settings
+	return settings != null and not settings.is_guest and not settings.token.is_empty()
+
+
+func _error_code() -> String:
+	return str(json.get("error_code", "")) if json is Dictionary else ""
+
+
+## Exchanges a 3.x token for a pair the first time, and refreshes an access token
+## that is about to expire.
+func _keep_session_fresh() -> void:
+	var settings: TeacherSettings = UserDataManager.teacher_settings
+	if settings.refresh_token.is_empty():
+		if not legacy_exchange_unavailable:
+			await refresh_session()
+		return
+	if settings.token_expires_at.is_empty():
+		return
+	var expires: int = Time.get_unix_time_from_datetime_string(settings.token_expires_at)
+	if expires - REFRESH_AHEAD_SECONDS <= int(Time.get_unix_time_from_system()):
+		await refresh_session()
+
+
+## Gets a new access token and the next refresh token, and stores both before
+## anything else can use the old ones. Without a refresh token -- an account signed
+## in by a 3.x version -- the 3.x token is exchanged instead, once. Returns whether
+## the device has a fresh token now. Only one refresh runs at a time; a caller that
+## comes while one is in flight waits for it.
+func refresh_session() -> bool:
+	if refreshing:
+		await refresh_finished
+		return _last_refresh_ok
+	var settings: TeacherSettings = UserDataManager.teacher_settings
+	if settings == null or settings.token.is_empty():
+		return false
+	refreshing = true
+	var exchanging: bool = settings.refresh_token.is_empty()
+	var body: Dictionary = {} if exchanging else {"refresh_token": settings.refresh_token}
+	var sender: Callable = refresh_sender if refresh_sender.is_valid() else _post_json_now
+	await sender.call("refresh", body)
+	var answer: Dictionary = json if json is Dictionary else {}
+	_last_refresh_ok = code == 200 and answer.get("token") is String and answer.get("refresh_token") is String
+	if _last_refresh_ok:
+		settings.take_tokens(answer)
+		UserDataManager.save_teacher_settings()
+		Log.info("ServerManager: %s" % ("3.x token exchanged for a refreshable pair" if exchanging else "Access token refreshed"))
+	elif code == 401:
+		_end_session(str(answer.get("error_code", "REFRESH_TOKEN_INVALID")))
+	elif exchanging and code in [403, 404]:
+		# A server from before expiring tokens: the 3.x token is all there is.
+		legacy_exchange_unavailable = true
+		Log.info("ServerManager: The server exchanges no tokens (code %d); keeping the 3.x token" % code)
+	else:
+		Log.warn("ServerManager: Could not refresh the access token (code %d); the session is kept" % code)
+	refreshing = false
+	refresh_finished.emit(_last_refresh_ok)
+	return _last_refresh_ok
+
+
+func _end_session(reason: String) -> void:
+	Log.warn("ServerManager: The server ended this device's session (%s)" % reason)
+	session_ended.emit(reason)
+
 
 ## Stops a guest's request to an account route before it leaves the device.
 ##
@@ -981,7 +1136,7 @@ func _response() -> Dictionary:
 	return res
 
 
-func _get_request(uri: String, params: Dictionary) -> void:
+func _get_now(uri: String, params: Dictionary) -> void:
 	reset_result()
 	if _refused_for_guest(uri):
 		return
@@ -997,7 +1152,7 @@ func _get_request(uri: String, params: Dictionary) -> void:
 		json = {message = "Internal Server Error"}
 
 
-func _post_request(uri: String, params: Dictionary) -> void:
+func _post_now(uri: String, params: Dictionary) -> void:
 	reset_result()
 	if _refused_for_guest(uri):
 		return
@@ -1013,7 +1168,7 @@ func _post_request(uri: String, params: Dictionary) -> void:
 		json = {message = "Internal Server Error"}
 
 
-func _post_json_request(uri: String, data: Dictionary) -> void:
+func _post_json_now(uri: String, data: Dictionary) -> void:
 	reset_result()
 	if _refused_for_guest(uri):
 		return
@@ -1029,7 +1184,7 @@ func _post_json_request(uri: String, data: Dictionary) -> void:
 		json = {message = "Internal Server Error"}
 
 
-func _delete_request(uri: String, params: Dictionary = {}) -> void:
+func _delete_now(uri: String, params: Dictionary = {}) -> void:
 	reset_result()
 	if _refused_for_guest(uri):
 		return

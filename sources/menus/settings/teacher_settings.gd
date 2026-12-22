@@ -5,6 +5,7 @@ extends Control
 enum OverflowItem {
 	CHANGE_LANGUAGE,
 	LOGOUT,
+	LOGOUT_EVERYWHERE,
 	DELETE_ACCOUNT,
 }
 
@@ -41,6 +42,7 @@ var code_sheet_saver: CodeSheetSaver
 @onready var students_container: GridContainer = %StudentsContainer
 @onready var lesson_unlocks: LessonUnlocks = $LessonUnlocks
 @onready var delete_popup: ConfirmPopup = %DeletePopup
+@onready var logout_everywhere_popup: ConfirmPopup = %LogoutEverywherePopup
 @onready var change_language_popup: ChangeLanguagePopup = %ChangeLanguagePopup
 @onready var change_language_error_popup: ConfirmPopup = %ChangeLanguageErrorPopup
 ## Picks the language of the student open in the progression panel.
@@ -75,6 +77,12 @@ var code_sheet_saver: CodeSheetSaver
 
 
 func _ready() -> void:
+	if UserDataManager.session_lost:
+		# The server ended the session while a child was playing: nothing here can
+		# reach it any more, so the educator signs in again first.
+		_sign_in_again.call_deferred()
+		return
+	(ServerManager as ServerManagerClass).session_ended.connect(_on_session_ended)
 	refresh_devices()
 	light_graphics_label.gui_input.connect(_on_light_graphics_label_gui_input)
 	_read_light_graphics()
@@ -151,6 +159,8 @@ func _show_guest_state() -> void:
 	# warning before it has to say so.
 	overflow_menu.set_item_text(overflow_menu.get_item_index(OverflowItem.DELETE_ACCOUNT),
 			"DELETE_GUEST_ACCOUNT")
+	# No server knows a guest, so there are no other devices to sign out.
+	overflow_menu.remove_item(overflow_menu.get_item_index(OverflowItem.LOGOUT_EVERYWHERE))
 	delete_popup.title_text = "DELETE_GUEST_ACCOUNT"
 	delete_popup.content_text = "DELETE_GUEST_ACCOUNT_POPUP"
 
@@ -370,6 +380,8 @@ func _on_overflow_menu_id_pressed(id: int) -> void:
 			_on_change_language_button_pressed()
 		OverflowItem.LOGOUT:
 			_on_logout_button_pressed()
+		OverflowItem.LOGOUT_EVERYWHERE:
+			logout_everywhere_popup.show()
 		OverflowItem.DELETE_ACCOUNT:
 			_on_delete_button_pressed()
 		_:
@@ -404,6 +416,38 @@ func _on_delete_popup_accepted() -> void:
 
 func _on_logout_button_pressed() -> void:
 	await OpeningCurtain.close()
+	if not UserDataManager.is_guest():
+		# This device's refresh token stops working on the server too. Signed out
+		# here whatever the answer: offline, the token is forgotten all the same.
+		await ServerManager.logout()
+	UserDataManager.sign_out()
+	get_tree().change_scene_to_file(SIGNED_OUT_SCENE_PATH)
+
+
+## Signs every device of the account out, this one included, once the educator has
+## confirmed: a lost tablet, a password that got around.
+func _on_logout_everywhere_popup_accepted() -> void:
+	var res: Dictionary = await ServerManager.logout(true)
+	if not is_inside_tree():
+		return
+	if res.code != 200:
+		Log.error("SettingsTeacherSettings: Sign-out of every device failed with code %d" % res.code)
+		_report_action_failure("LOGOUT_EVERYWHERE", "LOGOUT_EVERYWHERE_FAILED")
+		return
+	await OpeningCurtain.close()
+	UserDataManager.sign_out()
+	get_tree().change_scene_to_file(SIGNED_OUT_SCENE_PATH)
+
+
+func _on_session_ended(_reason: String) -> void:
+	_sign_in_again.call_deferred()
+
+
+## Back to the welcome screen, which says the session ended. The account's data
+## stays on the device for the next sign-in.
+func _sign_in_again() -> void:
+	if not is_inside_tree():
+		return
 	UserDataManager.logout()
 	get_tree().change_scene_to_file(SIGNED_OUT_SCENE_PATH)
 

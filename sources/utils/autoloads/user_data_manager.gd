@@ -61,10 +61,14 @@ var now: int
 var last_time: int = 0
 var real_delta: int
 var user_database_synchronizer: UserDatabaseSynchronizer = UserDatabaseSynchronizer.new()
+## Set when the server ended this device's session (end_server_session), so the
+## welcome screen says why it is asking to sign in again. Cleared once said.
+var session_lost: bool = false
 
 
 func _ready() -> void:
 	Log.info("UserDataManager initialization")
+	(ServerManager as ServerManagerClass).session_ended.connect(end_server_session)
 	# Before the account is loaded, so it is loaded from where it now lives.
 	_complete_pending_registration()
 	_move_signed_in_account_folder()
@@ -428,6 +432,33 @@ func logout() -> void:
 	Log.info("UserDataManager: Logout complete - device, teacher, and student data cleared")
 
 
+## Signs the device out of the server, which no longer takes its tokens: revoked by a
+## password reset or "sign out everywhere", the account deleted, or a refresh refused.
+##
+## Only the tokens go: the account's folder stays, every save in it, and the next
+## sign-in to the account finds them. The device stays on the account for now, so a
+## child playing carries on as if offline; the next launch, and the settings, ask for
+## the sign-in (EntryFlow: no token, no session).
+func end_server_session(reason: String) -> void:
+	if not teacher_settings or teacher_settings.is_guest or teacher_settings.token.is_empty():
+		return
+	Log.warn("UserDataManager: Signed out of the server (%s); the account's data stays on this device" % reason)
+	teacher_settings.forget_tokens()
+	save_teacher_settings()
+	stop_synchronization_timer()
+	session_lost = true
+
+
+## Signs the account out of this device for good: its tokens are forgotten on disk
+## too, so nothing left in its folder can reach the server. The data stays for the
+## next sign-in.
+func sign_out() -> void:
+	if teacher_settings and not teacher_settings.is_guest:
+		teacher_settings.forget_tokens()
+		save_teacher_settings()
+	logout()
+
+
 func delete_teacher_data() -> void:
 	if DirAccess.dir_exists_absolute(get_teacher_folder()):
 		Utils.delete_directory_recursive(get_teacher_folder())
@@ -565,7 +596,7 @@ func create_guest(settings: TeacherSettings) -> bool:
 	settings.email = ""
 	settings.phone = ""
 	settings.account_id = 0
-	settings.token = ""
+	settings.forget_tokens()
 	settings.registering_as = ""
 	settings.last_modified = Time.get_datetime_string_from_system(true)
 
@@ -674,7 +705,7 @@ func adopt_guest_for(infos: Dictionary) -> bool:
 	registered.email = email
 	registered.phone = phone
 	registered.account_id = account_id
-	registered.token = str(infos.get("token", ""))
+	registered.take_tokens(infos)
 	if infos.has("last_modified") and infos.last_modified is String:
 		registered.last_modified = infos.last_modified
 	Log.info("UserDataManager: The guest on this device belongs to %s; joining it" % Log.mask_identifier(identifier))

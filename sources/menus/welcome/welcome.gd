@@ -126,6 +126,11 @@ func _ready() -> void:
 
 	_new_adult_challenge()
 	_show_tab(LOGIN_TAB)
+	if UserDataManager.session_lost:
+		# The server ended the session -- a password reset, "sign out everywhere":
+		# say so, rather than leave a sign-in screen nobody asked for unexplained.
+		UserDataManager.session_lost = false
+		_show_login_error("DISCONNECTED_ERROR")
 	OpeningCurtain.open()
 
 

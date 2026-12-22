@@ -373,7 +373,8 @@ func _submit() -> void:
 
 	Log.info("Register: Registration request successful, saving data")
 	register_data.last_modified = res.body.last_modified
-	register_data.token = res.body.token
+	# The access token with its expiry and the refresh token, from a server with them.
+	register_data.take_tokens(res.body as Dictionary)
 	# The account's folder is named after its ID, which the answer gives in its token.
 	register_data.account_id = UserDataManagerClass.account_id_of(res.body as Dictionary)
 	# As the server normalised them.
