@@ -170,6 +170,9 @@ var failure_result_code: int = HTTPRequest.RESULT_SUCCESS
 
 
 func _ready() -> void:
+	# A researcher plays nothing, so has no pack to install.
+	if Research.send_researcher_home(self):
+		return
 	_start()
 
 

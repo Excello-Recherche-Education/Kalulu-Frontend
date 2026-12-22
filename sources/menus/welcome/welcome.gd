@@ -202,6 +202,14 @@ func _on_next_pressed() -> void:
 		_end_request()
 		return
 
+	if UserDataManager.is_researcher():
+		# No students to synchronize and no pack to install: the research home.
+		Log.info("Welcome: Researcher signed in, going to the research home")
+		await OpeningCurtain.close()
+		if _change_scene(Research.HOME_SCENE_PATH) != OK:
+			_end_request()
+		return
+
 	Log.info("Welcome: Login successful, synchronizing")
 	# On a fresh install the language pack is not downloaded yet, and the
 	# progression the server returns can only be read against its lesson count.

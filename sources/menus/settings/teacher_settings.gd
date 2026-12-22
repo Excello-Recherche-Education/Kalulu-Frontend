@@ -77,6 +77,9 @@ var code_sheet_saver: CodeSheetSaver
 
 
 func _ready() -> void:
+	# A researcher's settings are the research home.
+	if Research.send_researcher_home(self):
+		return
 	if UserDataManager.session_lost:
 		# The server ended the session while a child was playing: nothing here can
 		# reach it any more, so the educator signs in again first.

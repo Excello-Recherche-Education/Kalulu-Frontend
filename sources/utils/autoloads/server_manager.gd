@@ -114,6 +114,19 @@ const HTTP_RESULT_NAMES: Dictionary[int, String] = {
 ## of for a guest.
 const GUEST_ROUTES: PackedStringArray = ["language", "checkemail", "check_identifier", "register", "login",
 		"forgot", "attestation_challenge", "request_reset_code", "reset_with_code"]
+## The routes a researcher's account may call: signing in and out, the account itself,
+## the interface language, and the research routes. Every other route reads or writes
+## students' data, which a researcher has none of -- the server refuses them with
+## ROLE_FORBIDDEN, and the app does not send them (research contract, "Roles").
+const RESEARCHER_ROUTES: PackedStringArray = ["health", "language", "checkemail", "check_identifier",
+		"register", "login", "forgot", "attestation_challenge", "request_reset_code", "reset_with_code",
+		"refresh", "logout", "get_user_data", "delete_account", "get_language", "set_language",
+		"accept_researcher_terms", "research_code", "regenerate_research_code", "research_share_request",
+		"research_shares", "answer_research_share", "end_research_share", "request_research_export",
+		"research_export_status", "research_export_download"]
+## What the server answers a route this account's role may not call, and what the app
+## answers in its place for a researcher.
+const ROLE_FORBIDDEN_CODE: int = 403
 ## What a refused guest request answers, in place of the server's 401. Not 401: a
 ## caller reading that as "the account is gone" would sign the guest out.
 const GUEST_REFUSED_CODE: int = 403
@@ -571,6 +584,22 @@ func delete_account() -> Dictionary:
 	return _response()
 
 
+## The account as the server has it: for a 4.0 app, its role, and a researcher's
+## declared name, institution and terms versions.
+func get_user_data() -> Dictionary:
+	await _get_request("get_user_data", {})
+	return _response()
+
+
+## Records that the researcher accepted the researcher terms of `version`, which
+## must be the version the server has in force.
+func accept_researcher_terms(version: String) -> Dictionary:
+	loading_rect.show()
+	Log.info("ServerManager: Researcher terms %s accepted" % version)
+	await _post_json_request("accept_researcher_terms", {"researcher_terms_version": version})
+	return _response()
+
+
 func get_language_pack_url(locale: String) -> Dictionary:
 	await _get_request("language", {"locale": locale})
 	return _response()
@@ -760,6 +789,21 @@ func _refused_for_guest(uri: String) -> bool:
 	Log.error("ServerManager: Refused '%s' for a guest account, which no server knows" % uri)
 	code = GUEST_REFUSED_CODE
 	json = {"error": "Guest account"}
+	loading_rect.hide()
+	return true
+
+
+## Stops a researcher's request to a route of students' data before it leaves.
+##
+## A researcher's app never opens a screen that would send one; this is the net under
+## that, as [method _refused_for_guest] is for a guest: a call added later without a
+## researcher's path fails here, in the log, rather than reaching the server.
+func _refused_for_researcher(uri: String) -> bool:
+	if not UserDataManager.is_researcher() or uri in RESEARCHER_ROUTES:
+		return false
+	Log.error("ServerManager: Refused '%s' for a researcher's account, which has no students" % uri)
+	code = ROLE_FORBIDDEN_CODE
+	json = {"error": "Not allowed for this account's role", "error_code": "ROLE_FORBIDDEN", "role": "researcher"}
 	loading_rect.hide()
 	return true
 
@@ -1197,7 +1241,7 @@ func _response() -> Dictionary:
 func _get_now(uri: String, params: Dictionary) -> void:
 	await _take_request_slot()
 	reset_result()
-	if _refused_for_guest(uri):
+	if _refused_for_guest(uri) or _refused_for_researcher(uri):
 		_request_in_flight = false
 		return
 	var headers: PackedStringArray = _create_request_headers()
@@ -1216,7 +1260,7 @@ func _get_now(uri: String, params: Dictionary) -> void:
 func _post_now(uri: String, params: Dictionary) -> void:
 	await _take_request_slot()
 	reset_result()
-	if _refused_for_guest(uri):
+	if _refused_for_guest(uri) or _refused_for_researcher(uri):
 		_request_in_flight = false
 		return
 	var url: String = _create_uri_with_parameters(environment_url + uri, params)
@@ -1235,7 +1279,7 @@ func _post_now(uri: String, params: Dictionary) -> void:
 func _post_json_now(uri: String, data: Dictionary) -> void:
 	await _take_request_slot()
 	reset_result()
-	if _refused_for_guest(uri):
+	if _refused_for_guest(uri) or _refused_for_researcher(uri):
 		_request_in_flight = false
 		return
 	var req: String = environment_url + uri
@@ -1254,7 +1298,7 @@ func _post_json_now(uri: String, data: Dictionary) -> void:
 func _delete_now(uri: String, params: Dictionary = {}) -> void:
 	await _take_request_slot()
 	reset_result()
-	if _refused_for_guest(uri):
+	if _refused_for_guest(uri) or _refused_for_researcher(uri):
 		_request_in_flight = false
 		return
 	var req: String = _create_uri_with_parameters(environment_url + uri, params)

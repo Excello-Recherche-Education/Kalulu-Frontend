@@ -35,6 +35,10 @@ func _ready() -> void:
 	if teacher_settings.is_guest:
 		_use_the_guest_language()
 		return
+	# A researcher needs no pack: the interface language is the account's, applied
+	# at sign-in, and the research home is where the account works.
+	if Research.send_researcher_home(self):
+		return
 	Log.trace("LanguageCheck: Re-validating language with server on every login")
 	if not await ServerManager.check_internet_access():
 		Log.trace("LanguageCheck: No internet access")

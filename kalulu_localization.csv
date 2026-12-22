@@ -741,3 +741,82 @@ RESET_CODE_INVALID,"Code incorrect ou expiré. Après 5 essais, demandez un nouv
 RESET_CODE_SIX_DIGITS,Le code compte 6 chiffres,El código tiene 6 cifras,O código tem 6 dígitos,Il codice ha 6 cifre
 PASSWORD_TOO_SHORT,Le mot de passe doit compter au moins 8 caractères,La contraseña debe tener al menos 8 caracteres,A senha deve ter pelo menos 8 caracteres,La password deve avere almeno 8 caratteri
 PASSWORD_CHANGED_SIGN_IN,Mot de passe changé. Connectez-vous avec le nouveau : tous les appareils du compte ont été déconnectés.,Contraseña cambiada. Inicie sesión con la nueva: se cerró la sesión en todos los dispositivos de la cuenta.,Senha alterada. Entre com a nova: todos os dispositivos da conta foram desconectados.,Password cambiata. Accedi con quella nuova: tutti i dispositivi dell'account sono stati disconnessi.
+RESEARCHER,Chercheur,Soy investigador,Pesquisador,Ricercatore
+RESEARCHER_IDENTITY_PROMPT,Votre nom et votre établissement,Su nombre y su institución,Seu nome e sua instituição,Il tuo nome e il tuo istituto
+RESEARCHER_IDENTITY_INFOS,Les enseignants et les parents voient ce nom et cet établissement avant d'accepter ou de refuser de partager leurs données avec vous. Ils ne sont pas vérifiés : indiquez-les tels que vos interlocuteurs vous connaissent.,Los docentes y las familias ven este nombre y esta institución antes de aceptar o rechazar compartir sus datos con usted. No se verifican: indíquelos tal como lo conocen sus interlocutores.,Professores e pais veem este nome e esta instituição antes de aceitar ou recusar compartilhar seus dados com você. Eles não são verificados: informe-os como as pessoas com quem você trabalha o conhecem.,Insegnanti e genitori vedono questo nome e questo istituto prima di accettare o rifiutare di condividere i loro dati con te. Non vengono verificati: indicali come ti conoscono i tuoi interlocutori.
+RESEARCHER_DISPLAY_NAME,Votre nom,Su nombre,Seu nome,Il tuo nome
+RESEARCHER_INSTITUTION,"Votre établissement (université, laboratoire…)","Su institución (universidad, laboratorio…)","Sua instituição (universidade, laboratório…)","Il tuo istituto (università, laboratorio…)"
+RESEARCHER_TERMS,Conditions pour les chercheurs,Condiciones para investigadores,Termos para pesquisadores,Condizioni per i ricercatori
+RESEARCHER_TERMS_TEXT,"[b]Conditions d'utilisation des données par les chercheurs, version 1[/b]
+
+Un compte chercheur reçoit les données d'apprentissage des étudiants de Kalulu uniquement lorsque l'enseignant ou le parent qui en a la charge accepte de les partager avec lui. En créant ce compte, vous vous engagez à :
+
+[b]1. Finalité.[/b] N'utiliser ces données que pour la recherche que vous avez présentée aux enseignants et aux parents, et pour aucune autre fin, commerciale notamment.
+
+[b]2. Pas de réidentification.[/b] Les étudiants et les enseignants vous sont présentés sous un pseudonyme. Vous ne cherchez jamais à savoir qui ils sont, vous ne croisez pas ces données avec d'autres pour y parvenir et vous ne les transmettez à personne.
+
+[b]3. Sécurité.[/b] Conserver les fichiers téléchargés sur des appareils et des espaces protégés, accessibles aux seules personnes qui travaillent sur l'étude, et ne jamais transférer un lien de téléchargement.
+
+[b]4. Effacement.[/b] Supprimer les fichiers à la fin de l'étude, et dès qu'un enseignant ou un parent cesse de partager ses données avec vous.
+
+[b]5. Responsabilité.[/b] Pour les données que vous téléchargez, vous êtes responsable de traitement au sens du RGPD.
+
+L'enseignant ou le parent peut mettre fin au partage à tout moment. Un compte qui ne respecte pas ces conditions peut être fermé.","[b]Condiciones de uso de los datos por parte de los investigadores, versión 1[/b]
+
+Una cuenta de investigador recibe los datos de aprendizaje de los estudiantes de Kalulu solo cuando el docente o la familia a cargo de ellos acepta compartirlos. Al crear esta cuenta, usted se compromete a:
+
+[b]1. Finalidad.[/b] Utilizar estos datos solo para la investigación que presentó a los docentes y a las familias, y para ningún otro fin, en particular comercial.
+
+[b]2. Sin reidentificación.[/b] Los estudiantes y los docentes aparecen bajo un seudónimo. Nunca intenta saber quiénes son, no cruza estos datos con otros para lograrlo y no los transmite a nadie.
+
+[b]3. Seguridad.[/b] Guardar los archivos descargados en dispositivos y espacios protegidos, accesibles solo para las personas que trabajan en el estudio, y no reenviar nunca un enlace de descarga.
+
+[b]4. Eliminación.[/b] Borrar los archivos al final del estudio, y en cuanto un docente o una familia deje de compartir sus datos con usted.
+
+[b]5. Responsabilidad.[/b] Para los datos que descarga, usted es responsable del tratamiento en el sentido del RGPD.
+
+El docente o la familia puede poner fin al acceso compartido en cualquier momento. Una cuenta que no respete estas condiciones puede ser cerrada.","[b]Termos de uso dos dados por pesquisadores, versão 1[/b]
+
+Uma conta de pesquisador recebe os dados de aprendizagem dos estudantes do Kalulu somente quando o professor ou os pais responsáveis por eles aceitam compartilhá-los. Ao criar esta conta, você se compromete a:
+
+[b]1. Finalidade.[/b] Usar esses dados apenas para a pesquisa que você apresentou aos professores e aos pais, e para nenhum outro fim, em especial comercial.
+
+[b]2. Sem reidentificação.[/b] Os estudantes e os professores aparecem sob um pseudônimo. Você nunca tenta descobrir quem são, não cruza esses dados com outros para isso e não os repassa a ninguém.
+
+[b]3. Segurança.[/b] Guardar os arquivos baixados em dispositivos e espaços protegidos, acessíveis apenas às pessoas que trabalham no estudo, e nunca encaminhar um link de download.
+
+[b]4. Exclusão.[/b] Apagar os arquivos ao final do estudo, e assim que um professor ou os pais deixarem de compartilhar seus dados com você.
+
+[b]5. Responsabilidade.[/b] Pelos dados que você baixa, você é o controlador no sentido do RGPD.
+
+O professor ou os pais podem encerrar o compartilhamento a qualquer momento. Uma conta que não respeite estes termos pode ser encerrada.","[b]Condizioni d'uso dei dati da parte dei ricercatori, versione 1[/b]
+
+Un account ricercatore riceve i dati di apprendimento degli studenti di Kalulu solo quando l'insegnante o il genitore che ne è responsabile accetta di condividerli. Creando questo account, ti impegni a:
+
+[b]1. Finalità.[/b] Usare questi dati solo per la ricerca che hai presentato agli insegnanti e ai genitori, e per nessun altro scopo, in particolare commerciale.
+
+[b]2. Nessuna reidentificazione.[/b] Studenti e insegnanti compaiono con uno pseudonimo. Non cerchi mai di sapere chi sono, non incroci questi dati con altri per riuscirci e non li trasmetti a nessuno.
+
+[b]3. Sicurezza.[/b] Conservare i file scaricati su dispositivi e spazi protetti, accessibili solo alle persone che lavorano allo studio, e non inoltrare mai un link di download.
+
+[b]4. Cancellazione.[/b] Eliminare i file alla fine dello studio, e non appena un insegnante o un genitore smette di condividere i suoi dati con te.
+
+[b]5. Responsabilità.[/b] Per i dati che scarichi, sei titolare del trattamento ai sensi del GDPR.
+
+L'insegnante o il genitore può porre fine alla condivisione in qualsiasi momento. Un account che non rispetta queste condizioni può essere chiuso."
+ACCEPT_RESEARCHER_TERMS,J'accepte les conditions pour les chercheurs,Acepto las condiciones para investigadores,Aceito os termos para pesquisadores,Accetto le condizioni per i ricercatori
+ACCEPT_RESEARCHER_TERMS_ERROR,Vous devez accepter les conditions pour les chercheurs pour continuer.,Debe aceptar las condiciones para investigadores para continuar.,Você deve aceitar os termos para pesquisadores para continuar.,Devi accettare le condizioni per i ricercatori per continuare.
+ACCEPT_RESEARCHER_TERMS_BUTTON,J'accepte,Acepto,Aceito,Accetto
+RESEARCHER_TERMS_NEW,Les conditions pour les chercheurs ont changé. Lisez-les et acceptez-les pour continuer à utiliser votre compte.,Las condiciones para investigadores han cambiado. Léalas y acéptelas para seguir usando su cuenta.,Os termos para pesquisadores mudaram. Leia-os e aceite-os para continuar usando sua conta.,Le condizioni per i ricercatori sono cambiate. Leggile e accettale per continuare a usare il tuo account.
+RESEARCHER_TERMS_UPDATE_REQUIRED,"De nouvelles conditions pour les chercheurs sont en vigueur, et cette version de Kalulu ne peut pas les afficher. Mettez Kalulu à jour pour les lire et les accepter.",Hay nuevas condiciones para investigadores y esta versión de Kalulu no puede mostrarlas. Actualice Kalulu para leerlas y aceptarlas.,Novos termos para pesquisadores estão em vigor e esta versão do Kalulu não consegue exibi-los. Atualize o Kalulu para lê-los e aceitá-los.,Sono in vigore nuove condizioni per i ricercatori e questa versione di Kalulu non può mostrarle. Aggiorna Kalulu per leggerle e accettarle.
+RESEARCHER_DISPLAY_NAME_INVALID,Le nom est obligatoire et ne doit pas dépasser 100 caractères.,El nombre es obligatorio y no debe superar los 100 caracteres.,O nome é obrigatório e não deve ultrapassar 100 caracteres.,Il nome è obbligatorio e non deve superare i 100 caratteri.
+RESEARCHER_INSTITUTION_INVALID,L'établissement est obligatoire et ne doit pas dépasser 150 caractères.,La institución es obligatoria y no debe superar los 150 caracteres.,A instituição é obrigatória e não deve ultrapassar 150 caracteres.,L'istituto è obbligatorio e non deve superare i 150 caratteri.
+RESEARCHER_REGISTER_RATE_LIMITED,Trop de comptes chercheurs ont été créés depuis ce réseau. Réessayez dans {minutes} minutes.,Se crearon demasiadas cuentas de investigador desde esta red. Vuelva a intentarlo en {minutes} minutos.,Muitas contas de pesquisador foram criadas a partir desta rede. Tente novamente em {minutes} minutos.,Da questa rete sono stati creati troppi account ricercatore. Riprova tra {minutes} minuti.
+RESEARCH_HOME_TITLE,Espace recherche,Espacio de investigación,Área de pesquisa,Area ricerca
+RESEARCH_HOME_INFO,"Ce compte chercheur n'a pas d'étudiants : vous y recevez, avec leur accord, les données pseudonymisées des enseignants et des parents qui les partagent avec vous.","Esta cuenta de investigador no tiene estudiantes: en ella recibe, con su acuerdo, los datos seudonimizados de los docentes y las familias que los comparten con usted.","Esta conta de pesquisador não tem estudantes: nela você recebe, com a concordância deles, os dados pseudonimizados dos professores e pais que os compartilham com você.","Questo account ricercatore non ha studenti: qui ricevi, con il loro accordo, i dati pseudonimizzati degli insegnanti e dei genitori che li condividono con te."
+RESEARCHER_CHANGE_LANGUAGE_POPUP,Choisissez la langue dans laquelle Kalulu s'affiche.,Elija el idioma en el que se muestra Kalulu.,Escolha o idioma em que o Kalulu é exibido.,Scegli la lingua in cui viene mostrato Kalulu.
+RESEARCHER_DELETE_ACCOUNT_POPUP,Voulez-vous vraiment supprimer votre compte ? Tous les partages prennent fin et vos exports sont effacés. Cette action est irréversible !,¿De verdad quiere eliminar su cuenta? Todos los accesos compartidos terminan y sus exportaciones se borran. ¡Esta acción es irreversible!,Você realmente deseja excluir sua conta? Todos os compartilhamentos terminam e suas exportações são apagadas. Essa ação é irreversível!,Vuoi davvero eliminare il tuo account? Tutte le condivisioni terminano e le tue esportazioni vengono cancellate. Questa azione è irreversibile!
+RESEARCHER_LOGOUT_EVERYWHERE_POPUP,"Tous les appareils connectés à ce compte, celui-ci compris, devront se reconnecter avec l'identifiant et le mot de passe. Les liens de téléchargement reçus par e-mail cessent aussi de fonctionner.","Todos los dispositivos conectados a esta cuenta, incluido este, tendrán que volver a iniciar sesión con el identificador y la contraseña. Los enlaces de descarga recibidos por correo electrónico también dejan de funcionar.","Todos os dispositivos conectados a esta conta, incluindo este, terão de entrar novamente com o identificador e a senha. Os links de download recebidos por e-mail também deixam de funcionar.","Tutti i dispositivi collegati a questo account, compreso questo, dovranno accedere di nuovo con l'identificativo e la password. Anche i link di download ricevuti via e-mail smettono di funzionare."
+RESEARCH_OFFLINE,Kalulu n'arrive pas à joindre le serveur. Vérifiez votre connexion et réessayez.,Kalulu no logra conectarse con el servidor. Compruebe su conexión y vuelva a intentarlo.,O Kalulu não consegue acessar o servidor. Verifique sua conexão e tente novamente.,Kalulu non riesce a raggiungere il server. Controlla la connessione e riprova.
+RESEARCH_TRY_LATER,Trop de demandes pour le moment. Réessayez un peu plus tard.,Demasiadas solicitudes por ahora. Vuelva a intentarlo un poco más tarde.,Muitas solicitações no momento. Tente novamente um pouco mais tarde.,Troppe richieste al momento. Riprova un po' più tardi.
+RESEARCH_REQUEST_FAILED,La demande n'a pas abouti. Réessayez.,La solicitud no se completó. Vuelva a intentarlo.,A solicitação não foi concluída. Tente novamente.,La richiesta non è andata a buon fine. Riprova.

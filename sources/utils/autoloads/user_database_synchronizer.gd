@@ -831,6 +831,12 @@ func synchronize() -> void:
 		Log.trace("UserDatabaseSynchronizer: Guest account, nothing to synchronize.")
 		postponed = false
 		return
+	if UserDataManager.is_researcher():
+		# A researcher has no students, so nothing to synchronize: the server refuses
+		# every synchronization route to their token (ROLE_FORBIDDEN).
+		Log.trace("UserDatabaseSynchronizer: Researcher account, nothing to synchronize.")
+		postponed = false
+		return
 	if not Database.is_open:
 		# Progression is validated against the lesson count, which is only known
 		# once the language pack is installed. Synchronizing before that applies

@@ -1,0 +1,83 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" uid="uid://bxd3i06rqpxf0" path="res://sources/menus/register/steps/base_step.tscn" id="1_base"]
+[ext_resource type="Script" uid="uid://ctfu2lhk6xaad" path="res://addons/godot-form-validator/control_validator.gd" id="2_validator"]
+[ext_resource type="Script" uid="uid://btw6a2qw2xnje" path="res://addons/godot-form-validator/rules/required_rule.gd" id="3_required"]
+[ext_resource type="Script" uid="uid://dlg1muqj8qwau" path="res://addons/godot-form-validator/rules/validator_rule.gd" id="4_rule"]
+[ext_resource type="Script" uid="uid://7uwoocpe7ieu" path="res://sources/utils/binder/control_binder.gd" id="5_binder"]
+[ext_resource type="Script" uid="uid://cifi1fb8ie1d2" path="res://addons/godot-form-validator/validators/line_edit_validator.gd" id="6_line_edit"]
+[ext_resource type="LabelSettings" uid="uid://ohvlqccl2oog" path="res://resources/themes/error_label_settings.tres" id="7_error"]
+
+[sub_resource type="Resource" id="Resource_required_name"]
+script = ExtResource("3_required")
+fail_message = "A value is required."
+
+[sub_resource type="Resource" id="Resource_name"]
+script = ExtResource("6_line_edit")
+validation_method = 1
+rules = Array[ExtResource("4_rule")]([SubResource("Resource_required_name")])
+
+[sub_resource type="Resource" id="Resource_required_institution"]
+script = ExtResource("3_required")
+fail_message = "A value is required."
+
+[sub_resource type="Resource" id="Resource_institution"]
+script = ExtResource("6_line_edit")
+validation_method = 1
+rules = Array[ExtResource("4_rule")]([SubResource("Resource_required_institution")])
+
+[node name="ResearcherIdentityStep" instance=ExtResource("1_base")]
+step_name = "researcher_identity"
+question = "RESEARCHER_IDENTITY_PROMPT"
+infos = "RESEARCHER_IDENTITY_INFOS"
+
+[node name="InfoLabel" parent="PanelContainer/QuestionContainer/VBoxContainer" index="1"]
+autowrap_mode = 2
+
+[node name="IdentityContainer" type="VBoxContainer" parent="FormValidator/FormBinder/Control/Background/FormMargin/FormContainer" index="0"]
+layout_mode = 2
+theme_override_constants/separation = 26
+
+[node name="DisplayNameField" type="LineEdit" parent="FormValidator/FormBinder/Control/Background/FormMargin/FormContainer/IdentityContainer" index="0"]
+unique_name_in_owner = true
+layout_mode = 2
+placeholder_text = "RESEARCHER_DISPLAY_NAME"
+max_length = 100
+
+[node name="ControlValidator" type="Node" parent="FormValidator/FormBinder/Control/Background/FormMargin/FormContainer/IdentityContainer/DisplayNameField" index="0"]
+script = ExtResource("2_validator")
+validator = SubResource("Resource_name")
+
+[node name="ControlBinder" type="Control" parent="FormValidator/FormBinder/Control/Background/FormMargin/FormContainer/IdentityContainer/DisplayNameField" index="1"]
+anchors_preset = 0
+script = ExtResource("5_binder")
+property_name = "display_name"
+
+[node name="DisplayNameFieldError" type="Label" parent="FormValidator/FormBinder/Control/Background/FormMargin/FormContainer/IdentityContainer" index="1"]
+visible = false
+layout_mode = 2
+text = "Test"
+label_settings = ExtResource("7_error")
+vertical_alignment = 1
+
+[node name="InstitutionField" type="LineEdit" parent="FormValidator/FormBinder/Control/Background/FormMargin/FormContainer/IdentityContainer" index="2"]
+unique_name_in_owner = true
+layout_mode = 2
+placeholder_text = "RESEARCHER_INSTITUTION"
+max_length = 150
+
+[node name="ControlValidator" type="Node" parent="FormValidator/FormBinder/Control/Background/FormMargin/FormContainer/IdentityContainer/InstitutionField" index="0"]
+script = ExtResource("2_validator")
+validator = SubResource("Resource_institution")
+
+[node name="ControlBinder" type="Control" parent="FormValidator/FormBinder/Control/Background/FormMargin/FormContainer/IdentityContainer/InstitutionField" index="1"]
+anchors_preset = 0
+script = ExtResource("5_binder")
+property_name = "institution"
+
+[node name="InstitutionFieldError" type="Label" parent="FormValidator/FormBinder/Control/Background/FormMargin/FormContainer/IdentityContainer" index="3"]
+visible = false
+layout_mode = 2
+text = "Test"
+label_settings = ExtResource("7_error")
+vertical_alignment = 1

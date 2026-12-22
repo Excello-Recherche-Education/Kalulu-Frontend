@@ -160,7 +160,7 @@ func _process(_delta: float) -> void:
 ## Uploads the per-answer logs waiting on this device, in the background. Nothing for
 ## a guest, which no server knows.
 func upload_raw_logs() -> void:
-	if teacher_settings == null or is_guest() or not raw_log_uploader.is_inside_tree():
+	if teacher_settings == null or is_guest() or is_researcher() or not raw_log_uploader.is_inside_tree():
 		return
 	raw_log_uploader.run_pass()
 
@@ -192,7 +192,8 @@ func register(register_settings: TeacherSettings) -> bool:
 	# Handles device settings
 	var device_settings: DeviceSettings = get_device_settings()
 	device_settings.teacher = folder
-	device_settings.device_id = 1
+	# A researcher has no devices: nothing on this one is ever played.
+	device_settings.device_id = 0 if register_settings.is_researcher() else 1
 	_save_device_settings()
 	
 	# Save the teacher settings on disk
@@ -219,11 +220,14 @@ func login(infos: Dictionary) -> bool:
 		Log.error("UserDataManager: User cannot login because the server sent neither an email nor a phone.")
 		return false
 	
-	if not infos.has("account_type"):
+	# A researcher has no account type ("account_type": null); an educator always has one.
+	var researcher: bool = TeacherSettings.role_from_name(str(infos.get("role", ""))) == TeacherSettings.Role.RESEARCHER
+	if not researcher and not infos.has("account_type"):
 		Log.error("UserDataManager: User cannot login because they have no account_type.")
 		return false
 	
-	if infos.account_type < 0 or infos.account_type > 1:
+	if not researcher and (not (infos.account_type is int or infos.account_type is float) \
+			or infos.account_type < 0 or infos.account_type > 1):
 		Log.error("UserDataManager: User cannot login because they have invalid account_type: " + str(infos.account_type))
 		return false
 	
@@ -272,7 +276,11 @@ func login(infos: Dictionary) -> bool:
 	teacher_settings.account_id = account_id
 	save_teacher_settings()
 	
-	if teacher_settings.students.keys().size() == 1:
+	if teacher_settings.is_researcher():
+		# No devices: a researcher's app shows the research home and nothing to play.
+		_device_settings.device_id = 0
+		_save_device_settings()
+	elif teacher_settings.students.keys().size() == 1:
 		set_device_id(teacher_settings.students.keys()[0] as int)
 	apply_account_language()
 	
@@ -510,6 +518,10 @@ func student_exists(code: String) -> bool:
 
 
 func login_student(code: String) -> bool:
+	if is_researcher():
+		# A researcher's account has no students, so no code is ever one of theirs.
+		Log.warn("UserDataManager: LoginStudent: refused on a researcher's account")
+		return false
 	if not _device_settings:
 		Log.warn("UserDataManager: LoginStudent: Function failed because of invalid _device_settings")
 		return false
@@ -651,6 +663,12 @@ static func new_session_id() -> String:
 #endregion
 
 #region Guest account
+
+## Whether the account signed in here is a researcher's: no students, no game, no
+## synchronization. See Research.
+func is_researcher() -> bool:
+	return teacher_settings != null and teacher_settings.is_researcher()
+
 
 ## True when the account signed in on this device is a guest.
 func is_guest() -> bool:

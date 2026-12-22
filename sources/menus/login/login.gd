@@ -22,6 +22,9 @@ var right_password_speech: AudioStream
 
 func _ready() -> void:
 	UserDataManager.stop_synchronization_timer()
+	# A researcher has no students, so no code to type here.
+	if Research.send_researcher_home(self):
+		return
 	_show_guest_reminder()
 	
 	# Check if the database is connected, if not go to loader
