@@ -878,6 +878,7 @@ func synchronize() -> void:
 		UserDataManager.save_teacher_settings()
 	stop_sync(true)
 
+
 ## The students whose records can go: on this device and on the server alike.
 static func _record_codes(need_update_students: Dictionary[int, Dictionary]) -> Array[int]:
 	var codes: Array[int] = []

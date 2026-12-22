@@ -8,6 +8,8 @@ extends RefCounted
 ## state the synchronization compares (difficulty, speeches, level) keeps the format
 ## of every other timestamp of the app instead: UTC, no offset.
 
+static var _pattern: RegEx
+
 
 ## The device's offset from UTC now, in minutes.
 static func offset_minutes() -> int:
@@ -85,9 +87,6 @@ static func to_unix(text: String) -> int:
 	if not _datetime_pattern().search(base):
 		return 0
 	return Time.get_unix_time_from_datetime_string(base) - minutes * 60
-
-
-static var _pattern: RegEx
 
 
 ## What Time.get_unix_time_from_datetime_string reads without an engine error.
