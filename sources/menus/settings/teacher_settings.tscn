@@ -18,6 +18,12 @@
 [ext_resource type="Texture2D" uid="uid://cmxmweix4fig2" path="res://assets/menus/icons/add_student.svg" id="18_addstu"]
 [ext_resource type="Texture2D" uid="uid://1lpqu41tyc74" path="res://assets/menus/icons/add_device.svg" id="19_adddev"]
 [ext_resource type="Script" uid="uid://dtklyhywsl8e7" path="res://sources/ui/fitted_option_button.gd" id="20_fitted"]
+[ext_resource type="Texture2D" uid="uid://8stmyr5jm1j2" path="res://assets/menus/icons/research.svg" id="21_research"]
+[ext_resource type="PackedScene" path="res://sources/menus/research/research_sharing_panel.tscn" id="22_sharing"]
+[ext_resource type="Texture2D" uid="uid://ciey7plfxwjis" path="res://assets/menus/icons/close_window.svg" id="23_close"]
+[ext_resource type="PackedScene" path="res://sources/menus/account/legal_documents_card.tscn" id="24_documents"]
+[ext_resource type="PackedScene" path="res://sources/menus/account/consent_overlay.tscn" id="25_consent"]
+[ext_resource type="Script" uid="uid://butr2cginorsi" path="res://sources/ui/fitted_button.gd" id="26_fitted"]
 
 [node name="TeacherSettings" type="Control" unique_id=149147235]
 layout_mode = 3
@@ -107,12 +113,39 @@ size_flags_vertical = 4
 theme_type_variation = &"PrimaryButton"
 text = "REGISTER_GUEST_ACCOUNT"
 
+[node name="ConsentBanner" type="PanelContainer" parent="Page"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="ConsentBannerRow" type="HBoxContainer" parent="Page/ConsentBanner"]
+layout_mode = 2
+theme_override_constants/separation = 48
+
+[node name="ConsentBannerLabel" type="Label" parent="Page/ConsentBanner/ConsentBannerRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"CardLabel"
+text = "CONSENT_BANNER"
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="ConsentBannerButton" type="Button" parent="Page/ConsentBanner/ConsentBannerRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(640, 140)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"PrimaryButton"
+text = "CONSENT_REVIEW"
+script = ExtResource("26_fitted")
+
 [node name="ControlsRow" type="HBoxContainer" parent="Page" unique_id=1498000772]
 layout_mode = 2
 theme_override_constants/separation = 0
 
 [node name="AccountTypeGroup" type="VBoxContainer" parent="Page/ControlsRow" unique_id=657321839]
-custom_minimum_size = Vector2(630, 0)
+custom_minimum_size = Vector2(552, 0)
 layout_mode = 2
 theme_override_constants/separation = 12
 
@@ -124,7 +157,7 @@ autowrap_mode = 3
 
 [node name="AccountTypeOptionButton" type="OptionButton" parent="Page/ControlsRow/AccountTypeGroup" unique_id=530679422]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(630, 118)
+custom_minimum_size = Vector2(552, 118)
 layout_mode = 2
 theme_type_variation = &"FieldCompact"
 clip_text = true
@@ -142,7 +175,7 @@ layout_mode = 2
 mouse_filter = 2
 
 [node name="EducationMethodGroup" type="VBoxContainer" parent="Page/ControlsRow" unique_id=2079711391]
-custom_minimum_size = Vector2(630, 0)
+custom_minimum_size = Vector2(552, 0)
 layout_mode = 2
 theme_override_constants/separation = 12
 
@@ -154,7 +187,7 @@ autowrap_mode = 3
 
 [node name="EducationMethodOptionButton" type="OptionButton" parent="Page/ControlsRow/EducationMethodGroup" unique_id=1541141899]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(630, 118)
+custom_minimum_size = Vector2(552, 118)
 layout_mode = 2
 theme_type_variation = &"FieldCompact"
 clip_text = true
@@ -195,6 +228,16 @@ icon = ExtResource("14_dash")
 icon_alignment = 1
 expand_icon = true
 
+[node name="ResearchButton" type="Button" parent="Page/ControlsRow/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 120)
+layout_mode = 2
+tooltip_text = "RESEARCH_SETTINGS_BUTTON"
+theme_type_variation = &"IconButtonLight"
+icon = ExtResource("21_research")
+icon_alignment = 1
+expand_icon = true
+
 [node name="VolumeButton" parent="Page/ControlsRow/Actions" unique_id=1296626780 instance=ExtResource("6_s8nbl")]
 custom_minimum_size = Vector2(120, 120)
 layout_mode = 2
@@ -213,13 +256,17 @@ expand_icon = true
 
 [node name="OverflowMenu" type="PopupMenu" parent="Page/ControlsRow/Actions/MenuButton" unique_id=1715161675]
 unique_name_in_owner = true
-item_count = 3
-item_0/text = "CHANGE_LANGUAGE"
+item_count = 5
+item_0/text = "MY_ACCOUNT"
 item_0/id = 0
-item_1/text = "LOGOUT"
+item_1/text = "CHANGE_LANGUAGE"
 item_1/id = 1
-item_2/text = "DELETE_ACCOUNT"
+item_2/text = "LOGOUT"
 item_2/id = 2
+item_3/text = "LOGOUT_EVERYWHERE"
+item_3/id = 3
+item_4/text = "DELETE_ACCOUNT"
+item_4/id = 4
 
 [node name="Card" type="PanelContainer" parent="Page" unique_id=725082402]
 layout_mode = 2
@@ -329,8 +376,160 @@ text = "LIGHT_GRAPHICS"
 [node name="LessonUnlocks" parent="." unique_id=1063204137 instance=ExtResource("9_mljfd")]
 layout_mode = 1
 
+[node name="ResearchOverlay" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Backdrop" type="ColorRect" parent="ResearchOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.164706, 0.211765, 0.490196, 1)
+
+[node name="Page" type="VBoxContainer" parent="ResearchOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 349.0
+offset_top = 96.0
+offset_right = -312.0
+offset_bottom = -96.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 40
+
+[node name="TitleRow" type="HBoxContainer" parent="ResearchOverlay/Page"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="Icon" type="TextureRect" parent="ResearchOverlay/Page/TitleRow"]
+custom_minimum_size = Vector2(72, 72)
+layout_mode = 2
+size_flags_vertical = 4
+texture = ExtResource("21_research")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="ResearchOverlay/Page/TitleRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"Title"
+text = "RESEARCH_SHARING_TITLE"
+text_overrun_behavior = 3
+
+[node name="CloseButton" type="Button" parent="ResearchOverlay/Page/TitleRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 120)
+layout_mode = 2
+theme_type_variation = &"IconButtonLight"
+icon = ExtResource("23_close")
+icon_alignment = 1
+expand_icon = true
+
+[node name="Scroll" type="ScrollContainer" parent="ResearchOverlay/Page"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="ResearchSharingPanel" parent="ResearchOverlay/Page/Scroll" instance=ExtResource("22_sharing")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="AccountOverlay" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Backdrop" type="ColorRect" parent="AccountOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.164706, 0.211765, 0.490196, 1)
+
+[node name="Page" type="VBoxContainer" parent="AccountOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 349.0
+offset_top = 96.0
+offset_right = -312.0
+offset_bottom = -96.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 40
+
+[node name="TitleRow" type="HBoxContainer" parent="AccountOverlay/Page"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="Icon" type="TextureRect" parent="AccountOverlay/Page/TitleRow"]
+custom_minimum_size = Vector2(72, 72)
+layout_mode = 2
+size_flags_vertical = 4
+texture = ExtResource("12_gear")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="AccountOverlay/Page/TitleRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"Title"
+text = "MY_ACCOUNT"
+text_overrun_behavior = 3
+
+[node name="AccountCloseButton" type="Button" parent="AccountOverlay/Page/TitleRow"]
+custom_minimum_size = Vector2(120, 120)
+layout_mode = 2
+theme_type_variation = &"IconButtonLight"
+icon = ExtResource("23_close")
+icon_alignment = 1
+expand_icon = true
+
+[node name="Scroll" type="ScrollContainer" parent="AccountOverlay/Page"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="AccountSections" type="VBoxContainer" parent="AccountOverlay/Page/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 40
+
+[node name="LegalDocumentsCard" parent="AccountOverlay/Page/Scroll/AccountSections" instance=ExtResource("24_documents")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ConsentOverlay" parent="." instance=ExtResource("25_consent")]
+unique_name_in_owner = true
+layout_mode = 1
+
 [node name="ChangeLanguagePopup" parent="." unique_id=144215824 instance=ExtResource("11_chglg")]
 unique_name_in_owner = true
+offer_move_students = true
+
+[node name="StudentLanguagePopup" parent="." unique_id=1290003403 instance=ExtResource("11_chglg")]
+unique_name_in_owner = true
+content_text = "STUDENT_LANGUAGE_POPUP"
 
 [node name="ChangeLanguageErrorPopup" parent="." unique_id=144215825 instance=ExtResource("7_jetb7")]
 unique_name_in_owner = true
@@ -348,6 +547,11 @@ acknowledge_only = true
 unique_name_in_owner = true
 title_text = "DELETE_ACCOUNT"
 content_text = "DELETE_ACCOUNT_POPUP"
+
+[node name="LogoutEverywherePopup" parent="." unique_id=635237220 instance=ExtResource("7_jetb7")]
+unique_name_in_owner = true
+title_text = "LOGOUT_EVERYWHERE"
+content_text = "LOGOUT_EVERYWHERE_POPUP"
 
 [node name="AddStudentPopup" parent="." unique_id=228068112 instance=ExtResource("7_jetb7")]
 unique_name_in_owner = true
@@ -394,6 +598,9 @@ filters = PackedStringArray("*.pdf")
 [connection signal="item_selected" from="Page/ControlsRow/EducationMethodGroup/EducationMethodOptionButton" to="." method="_on_education_method_option_button_item_selected"]
 [connection signal="pressed" from="Page/ControlsRow/Actions/SynchronizeButton" to="." method="_on_synchronize_button_pressed"]
 [connection signal="pressed" from="Page/ControlsRow/Actions/Dashboard" to="." method="_on_dashboard_button_pressed"]
+[connection signal="pressed" from="Page/ControlsRow/Actions/ResearchButton" to="." method="_on_research_button_pressed"]
+[connection signal="pressed" from="ResearchOverlay/Page/TitleRow/CloseButton" to="." method="_on_research_close_button_pressed"]
+[connection signal="pending_count_changed" from="ResearchOverlay/Page/Scroll/ResearchSharingPanel" to="." method="_on_research_pending_count_changed"]
 [connection signal="pressed" from="Page/ControlsRow/Actions/MenuButton" to="." method="_on_menu_button_pressed"]
 [connection signal="id_pressed" from="Page/ControlsRow/Actions/MenuButton/OverflowMenu" to="." method="_on_overflow_menu_id_pressed"]
 [connection signal="pressed" from="Page/Card/CardMargin/CardContent/CardActions/ExportCodesButton" to="." method="_on_export_codes_button_pressed"]
@@ -403,8 +610,15 @@ filters = PackedStringArray("*.pdf")
 [connection signal="student_deleted" from="LessonUnlocks" to="." method="_on_lesson_unlocks_student_deleted"]
 [connection signal="accepted" from="ChangeLanguagePopup" to="." method="_on_change_language_popup_accepted"]
 [connection signal="accepted" from="DeletePopup" to="." method="_on_delete_popup_accepted"]
+[connection signal="accepted" from="LogoutEverywherePopup" to="." method="_on_logout_everywhere_popup_accepted"]
 [connection signal="accepted" from="AddStudentPopup" to="." method="_on_add_student_popup_accepted"]
 [connection signal="accepted" from="AddDevicePopup" to="." method="_on_add_device_popup_accepted"]
 [connection signal="accepted" from="DeleteStudentPopup" to="." method="_on_delete_student_popup_accepted"]
 [connection signal="cancel" from="LoadingPopup" to="." method="_on_loading_popup_cancel"]
 [connection signal="ok" from="LoadingPopup" to="." method="_on_loading_popup_ok"]
+[connection signal="language_change_requested" from="LessonUnlocks" to="." method="_on_lesson_unlocks_language_change_requested"]
+[connection signal="accepted" from="StudentLanguagePopup" to="." method="_on_student_language_popup_accepted"]
+[connection signal="pressed" from="Page/ConsentBanner/ConsentBannerRow/ConsentBannerButton" to="." method="_on_consent_review_requested"]
+[connection signal="pressed" from="AccountOverlay/Page/TitleRow/AccountCloseButton" to="." method="_on_account_close_button_pressed"]
+[connection signal="accept_requested" from="AccountOverlay/Page/Scroll/AccountSections/LegalDocumentsCard" to="." method="_on_consent_review_requested"]
+[connection signal="closed" from="ConsentOverlay" to="." method="_on_consent_overlay_closed"]

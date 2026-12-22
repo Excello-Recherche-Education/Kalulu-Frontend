@@ -75,7 +75,8 @@ func test_every_handler_the_scene_connects_to_exists() -> void:
 			"_on_change_language_popup_accepted", "_on_delete_popup_accepted",
 			"_on_add_student_popup_accepted", "_on_add_device_popup_accepted",
 			"_on_delete_student_popup_accepted", "_on_loading_popup_cancel",
-			"_on_loading_popup_ok", "_on_light_graphics_check_pressed"]:
+			"_on_loading_popup_ok", "_on_light_graphics_check_pressed",
+			"_on_logout_everywhere_popup_accepted"]:
 		assert_true(screen.has_method(method), "%s should exist" % method)
 
 
@@ -83,18 +84,22 @@ func test_the_rare_and_destructive_actions_moved_into_the_menu() -> void:
 	# They used to be permanent buttons in a sidebar next to everyday ones,
 	# which put "Delete account" a single tap from "Synchronize".
 	var menu: PopupMenu = screen.get_node("%OverflowMenu")
-	assert_eq(menu.item_count, 3)
+	assert_eq(menu.item_count, 5)
+	assert_eq(menu.get_item_text(SettingsTeacherSettings.OverflowItem.MY_ACCOUNT), "MY_ACCOUNT")
 	assert_eq(menu.get_item_text(SettingsTeacherSettings.OverflowItem.CHANGE_LANGUAGE),
 		"CHANGE_LANGUAGE")
 	assert_eq(menu.get_item_text(SettingsTeacherSettings.OverflowItem.LOGOUT), "LOGOUT")
+	assert_eq(menu.get_item_text(SettingsTeacherSettings.OverflowItem.LOGOUT_EVERYWHERE), "LOGOUT_EVERYWHERE")
 	assert_eq(menu.get_item_text(SettingsTeacherSettings.OverflowItem.DELETE_ACCOUNT),
 		"DELETE_ACCOUNT")
 
 
 func test_the_menu_items_are_indexed_by_the_enum_the_handler_matches_on() -> void:
 	var menu: PopupMenu = screen.get_node("%OverflowMenu")
-	for item: int in [SettingsTeacherSettings.OverflowItem.CHANGE_LANGUAGE,
+	for item: int in [SettingsTeacherSettings.OverflowItem.MY_ACCOUNT,
+			SettingsTeacherSettings.OverflowItem.CHANGE_LANGUAGE,
 			SettingsTeacherSettings.OverflowItem.LOGOUT,
+			SettingsTeacherSettings.OverflowItem.LOGOUT_EVERYWHERE,
 			SettingsTeacherSettings.OverflowItem.DELETE_ACCOUNT]:
 		assert_eq(menu.get_item_id(item), item,
 			"item %d should carry its own id, since the handler matches on it" % item)
