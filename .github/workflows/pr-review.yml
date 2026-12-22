@@ -81,7 +81,35 @@ jobs:
             {"env": {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}}
           claude_args: >-
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr comment:*),Bash(gh pr list:*),Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh search:*)"
-            --append-system-prompt "This review runs again on every push of new commits. The eligibility rule about pull requests that have already been commented on does not apply here: earlier review comments, yours included, are never a reason to stop. Review the pull request as it now stands. Do not post again an issue that an earlier review comment already raised on the same code and that is still unresolved."
+            --append-system-prompt "This review runs again on every push of new commits. The eligibility rule about pull requests that have already been commented on does not apply here: earlier review comments, yours included, are never a reason to stop. Review the pull request as it now stands. Do not post again an issue that an earlier review comment already raised on the same code and that is still unresolved. Never sign what you post: no 'Generated with Claude Code' line, and no mention of Claude, Anthropic or AI in any comment."
+
+      # The code-review plugin ends its summary with a "Generated with Claude
+      # Code" line. Nothing posted on Excello's repositories carries any
+      # attribution, so that line is removed from every comment this bot has
+      # left on the pull request, whatever the review's outcome. Best effort: a
+      # failure here never hides the review's own result.
+      - name: Remove attribution lines from the review's comments
+        if: always() && steps.review.outcome != 'skipped'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          bot='github-actions[bot]'
+          clean() {
+            list=$1
+            edit=$2
+            gh api "$list" --paginate \
+              --jq ".[] | select(.user.login == \"$bot\" and (.body | contains(\"Generated with\")) and (.body | contains(\"Claude Code\"))) | .id" |
+            while read -r id; do
+              gh api "$edit/$id" --jq .body > body.txt
+              python3 -c 'import re, sys; p = sys.argv[1]; s = open(p).read(); s = "\n".join(l for l in s.split("\n") if not re.search(r"Generated with \[?Claude Code", l)); open(p, "w").write(s.rstrip() + "\n")' body.txt
+              gh api -X PATCH "$edit/$id" -F body=@body.txt > /dev/null
+              echo "Removed the attribution line from comment $id."
+            done
+          }
+          clean "repos/$GITHUB_REPOSITORY/issues/$PR/comments" "repos/$GITHUB_REPOSITORY/issues/comments"
+          clean "repos/$GITHUB_REPOSITORY/pulls/$PR/comments" "repos/$GITHUB_REPOSITORY/pulls/comments"
 
       - name: Explain the failure on the pull request
         if: failure() && steps.review.outcome == 'failure'
