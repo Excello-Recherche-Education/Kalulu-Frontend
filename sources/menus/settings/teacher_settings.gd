@@ -36,6 +36,8 @@ var selected_device: int = -1
 ## Draws the code sheet, keeps a copy inside the app, and offers the teacher one
 ## of their own. Built in _ready and added as a child, which is where it renders.
 var code_sheet_saver: CodeSheetSaver
+## The number of research requests waiting for an answer, on the researchers button.
+var research_badge: CountBadge
 
 @onready var device_pills: HBoxContainer = %DevicePills
 @onready var device_pills_scroll: ScrollContainer = %DevicePillsScroll
@@ -74,6 +76,10 @@ var code_sheet_saver: CodeSheetSaver
 @onready var register_offline_popup: ConfirmPopup = %RegisterOfflinePopup
 @onready var synchronize_button: Button = %SynchronizeButton
 @onready var dashboard_button: Button = %Dashboard
+## Sharing with researchers: the account's code, the requests and the shares.
+@onready var research_button: Button = %ResearchButton
+@onready var research_overlay: Control = %ResearchOverlay
+@onready var research_sharing_panel: ResearchSharingPanel = %ResearchSharingPanel
 
 
 func _ready() -> void:
@@ -98,6 +104,7 @@ func _ready() -> void:
 		account_type_option_button.select(UserDataManager.teacher_settings.account_type)
 		education_method_option_button.select(UserDataManager.teacher_settings.education_method)
 	_show_guest_state()
+	_show_research_requests()
 
 	# Internet mandatory to add student because only the server can ensure the student code is not a duplicate.
 	# A guest allocates its own codes, so it needs no server and does not wait on the check.
@@ -185,6 +192,39 @@ func _on_register_button_pressed() -> void:
 	RegisterWizard.next_mode = RegisterWizard.Mode.REGISTER_GUEST
 	await OpeningCurtain.close()
 	get_tree().change_scene_to_file(REGISTER_SCENE_PATH)
+
+#endregion
+
+#region Researchers
+
+## Puts the number of research requests waiting for an answer on the researchers
+## button, and asks the server for it again: requests are fetched when the settings
+## open and at each synchronization. A guest has no researcher to share with.
+func _show_research_requests() -> void:
+	research_button.visible = not UserDataManager.is_guest()
+	research_badge = CountBadge.attach_to(research_button)
+	research_badge.set_count(UserDataManager.get_research_pending_count())
+	UserDataManager.research_pending_count_changed.connect(research_badge.set_count)
+	if research_button.visible:
+		UserDataManager.refresh_research_requests.call_deferred()
+
+
+func _on_research_button_pressed() -> void:
+	research_overlay.show()
+	await research_sharing_panel.refresh()
+
+
+func _on_research_close_button_pressed() -> void:
+	research_overlay.hide()
+
+
+func _on_research_pending_count_changed(count: int) -> void:
+	research_badge.set_count(count)
+
+
+## The student's research box could not be set: it is back where it was.
+func report_research_sharing_failure() -> void:
+	_report_action_failure("RESEARCH_SHARED_STUDENT", "RESEARCH_SHARED_STUDENT_FAILED")
 
 #endregion
 

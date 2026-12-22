@@ -18,6 +18,9 @@
 [ext_resource type="Texture2D" uid="uid://cmxmweix4fig2" path="res://assets/menus/icons/add_student.svg" id="18_addstu"]
 [ext_resource type="Texture2D" uid="uid://1lpqu41tyc74" path="res://assets/menus/icons/add_device.svg" id="19_adddev"]
 [ext_resource type="Script" uid="uid://dtklyhywsl8e7" path="res://sources/ui/fitted_option_button.gd" id="20_fitted"]
+[ext_resource type="Texture2D" uid="uid://8stmyr5jm1j2" path="res://assets/menus/icons/research.svg" id="21_research"]
+[ext_resource type="PackedScene" path="res://sources/menus/research/research_sharing_panel.tscn" id="22_sharing"]
+[ext_resource type="Texture2D" uid="uid://ciey7plfxwjis" path="res://assets/menus/icons/close_window.svg" id="23_close"]
 
 [node name="TeacherSettings" type="Control" unique_id=149147235]
 layout_mode = 3
@@ -112,7 +115,7 @@ layout_mode = 2
 theme_override_constants/separation = 0
 
 [node name="AccountTypeGroup" type="VBoxContainer" parent="Page/ControlsRow" unique_id=657321839]
-custom_minimum_size = Vector2(630, 0)
+custom_minimum_size = Vector2(552, 0)
 layout_mode = 2
 theme_override_constants/separation = 12
 
@@ -124,7 +127,7 @@ autowrap_mode = 3
 
 [node name="AccountTypeOptionButton" type="OptionButton" parent="Page/ControlsRow/AccountTypeGroup" unique_id=530679422]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(630, 118)
+custom_minimum_size = Vector2(552, 118)
 layout_mode = 2
 theme_type_variation = &"FieldCompact"
 clip_text = true
@@ -142,7 +145,7 @@ layout_mode = 2
 mouse_filter = 2
 
 [node name="EducationMethodGroup" type="VBoxContainer" parent="Page/ControlsRow" unique_id=2079711391]
-custom_minimum_size = Vector2(630, 0)
+custom_minimum_size = Vector2(552, 0)
 layout_mode = 2
 theme_override_constants/separation = 12
 
@@ -154,7 +157,7 @@ autowrap_mode = 3
 
 [node name="EducationMethodOptionButton" type="OptionButton" parent="Page/ControlsRow/EducationMethodGroup" unique_id=1541141899]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(630, 118)
+custom_minimum_size = Vector2(552, 118)
 layout_mode = 2
 theme_type_variation = &"FieldCompact"
 clip_text = true
@@ -192,6 +195,16 @@ layout_mode = 2
 tooltip_text = "DASHBOARD"
 theme_type_variation = &"IconButtonLight"
 icon = ExtResource("14_dash")
+icon_alignment = 1
+expand_icon = true
+
+[node name="ResearchButton" type="Button" parent="Page/ControlsRow/Actions"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 120)
+layout_mode = 2
+tooltip_text = "RESEARCH_SETTINGS_BUTTON"
+theme_type_variation = &"IconButtonLight"
+icon = ExtResource("21_research")
 icon_alignment = 1
 expand_icon = true
 
@@ -331,6 +344,75 @@ text = "LIGHT_GRAPHICS"
 [node name="LessonUnlocks" parent="." unique_id=1063204137 instance=ExtResource("9_mljfd")]
 layout_mode = 1
 
+[node name="ResearchOverlay" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Backdrop" type="ColorRect" parent="ResearchOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.164706, 0.211765, 0.490196, 1)
+
+[node name="Page" type="VBoxContainer" parent="ResearchOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 349.0
+offset_top = 96.0
+offset_right = -312.0
+offset_bottom = -96.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 40
+
+[node name="TitleRow" type="HBoxContainer" parent="ResearchOverlay/Page"]
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="Icon" type="TextureRect" parent="ResearchOverlay/Page/TitleRow"]
+custom_minimum_size = Vector2(72, 72)
+layout_mode = 2
+size_flags_vertical = 4
+texture = ExtResource("21_research")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Title" type="Label" parent="ResearchOverlay/Page/TitleRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"Title"
+text = "RESEARCH_SHARING_TITLE"
+text_overrun_behavior = 3
+
+[node name="CloseButton" type="Button" parent="ResearchOverlay/Page/TitleRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 120)
+layout_mode = 2
+theme_type_variation = &"IconButtonLight"
+icon = ExtResource("23_close")
+icon_alignment = 1
+expand_icon = true
+
+[node name="Scroll" type="ScrollContainer" parent="ResearchOverlay/Page"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="ResearchSharingPanel" parent="ResearchOverlay/Page/Scroll" instance=ExtResource("22_sharing")]
+unique_name_in_owner = true
+layout_mode = 2
+
 [node name="ChangeLanguagePopup" parent="." unique_id=144215824 instance=ExtResource("11_chglg")]
 unique_name_in_owner = true
 offer_move_students = true
@@ -406,6 +488,9 @@ filters = PackedStringArray("*.pdf")
 [connection signal="item_selected" from="Page/ControlsRow/EducationMethodGroup/EducationMethodOptionButton" to="." method="_on_education_method_option_button_item_selected"]
 [connection signal="pressed" from="Page/ControlsRow/Actions/SynchronizeButton" to="." method="_on_synchronize_button_pressed"]
 [connection signal="pressed" from="Page/ControlsRow/Actions/Dashboard" to="." method="_on_dashboard_button_pressed"]
+[connection signal="pressed" from="Page/ControlsRow/Actions/ResearchButton" to="." method="_on_research_button_pressed"]
+[connection signal="pressed" from="ResearchOverlay/Page/TitleRow/CloseButton" to="." method="_on_research_close_button_pressed"]
+[connection signal="pending_count_changed" from="ResearchOverlay/Page/Scroll/ResearchSharingPanel" to="." method="_on_research_pending_count_changed"]
 [connection signal="pressed" from="Page/ControlsRow/Actions/MenuButton" to="." method="_on_menu_button_pressed"]
 [connection signal="id_pressed" from="Page/ControlsRow/Actions/MenuButton/OverflowMenu" to="." method="_on_overflow_menu_id_pressed"]
 [connection signal="pressed" from="Page/Card/CardMargin/CardContent/CardActions/ExportCodesButton" to="." method="_on_export_codes_button_pressed"]

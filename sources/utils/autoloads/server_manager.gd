@@ -600,6 +600,70 @@ func accept_researcher_terms(version: String) -> Dictionary:
 	return _response()
 
 
+#region Research sharing
+
+## The account's 8-digit code, which the other side enters to send it a request; with
+## `parental_authorisation_required` for an educator (true for a teacher).
+func research_code() -> Dictionary:
+	await _get_request("research_code", {})
+	return _response()
+
+
+## A new code for the account: the old one stops working at once, for new requests
+## only. Requests already sent and shares already accepted are kept.
+func regenerate_research_code() -> Dictionary:
+	loading_rect.show()
+	Log.info("ServerManager: New research code requested")
+	await _post_json_request("regenerate_research_code", {})
+	return _response()
+
+
+## Sends a request to the owner of `code`, who accepts or refuses it. `message` is an
+## educator's optional note to the researcher; "" sends none. 201 for a request sent,
+## 200 when the owner had already asked this account, which accepts theirs.
+func research_share_request(share_code: String, message: String = "") -> Dictionary:
+	loading_rect.show()
+	Log.info("ServerManager: Research share request sent")
+	var data: Dictionary = {"code": share_code}
+	if not message.strip_edges().is_empty():
+		data["message"] = message.strip_edges()
+	await _post_json_request("research_share_request", data)
+	return _response()
+
+
+## Every request and share of the account, as the settings show them: incoming,
+## outgoing, active, past, and the badge's count.
+func research_shares() -> Dictionary:
+	await _get_request("research_shares", {})
+	return _response()
+
+
+## Accepts or refuses the request `share_id`, which the other side sent.
+func answer_research_share(share_id: int, accept: bool) -> Dictionary:
+	loading_rect.show()
+	Log.info("ServerManager: Research share %d %s" % [share_id, "accepted" if accept else "refused"])
+	await _post_json_request("answer_research_share", {"share_id": share_id, "accept": accept})
+	return _response()
+
+
+## Ends the share or the pending request `share_id`, from either side, at once.
+func end_research_share(share_id: int) -> Dictionary:
+	loading_rect.show()
+	Log.info("ServerManager: Research share %d ended" % share_id)
+	await _post_json_request("end_research_share", {"share_id": share_id})
+	return _response()
+
+
+## Ticks or unticks the "shared with researchers" box of the student `student_code`.
+## An unticked student never appears in a research export.
+func set_student_research_sharing(student_code: int, shared: bool) -> Dictionary:
+	loading_rect.show()
+	Log.info("ServerManager: Student %d %s researchers" % [student_code, "shared with" if shared else "kept from"])
+	await _post_json_request("set_student_research_sharing", {"code": student_code, "shared": shared})
+	return _response()
+
+#endregion
+
 func get_language_pack_url(locale: String) -> Dictionary:
 	await _get_request("language", {"locale": locale})
 	return _response()

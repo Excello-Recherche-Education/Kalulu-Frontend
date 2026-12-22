@@ -1,6 +1,10 @@
 class_name UserDataManagerClass
 extends Node
 
+## The number of research requests waiting for this account's answer has changed: the
+## badge on the settings button follows it.
+signal research_pending_count_changed(count: int)
+
 const MASTER_VOLUME_PROPERTY_NAME: String = "master_volume"
 const MUSIC_VOLUME_PROPERTY_NAME: String = "music_volume"
 const VOICE_VOLUME_PROPERTY_NAME: String = "voice_volume"
@@ -163,6 +167,32 @@ func upload_raw_logs() -> void:
 	if teacher_settings == null or is_guest() or is_researcher() or not raw_log_uploader.is_inside_tree():
 		return
 	raw_log_uploader.run_pass()
+
+
+## Asks the server how many research requests wait for this account's answer, and
+## keeps the count for the settings button's badge. Nothing for a guest, which no
+## server knows; nothing changes when the server cannot be reached.
+func refresh_research_requests() -> void:
+	if teacher_settings == null or is_guest() or teacher_settings.token.is_empty():
+		return
+	var res: Dictionary = await Research.api().research_shares()
+	if teacher_settings == null or res.get("code", 0) != 200 or not res.get("body") is Dictionary:
+		return
+	set_research_pending_count(int((res.body as Dictionary).get("pending_incoming_count", 0)))
+
+
+## Keeps `count` as the number of research requests waiting for an answer, and says so.
+func set_research_pending_count(count: int) -> void:
+	if teacher_settings == null or teacher_settings.research_pending_count == count:
+		return
+	teacher_settings.research_pending_count = maxi(count, 0)
+	save_teacher_settings()
+	research_pending_count_changed.emit(teacher_settings.research_pending_count)
+
+
+## How many research requests wait for this account's answer, as the server last said.
+func get_research_pending_count() -> int:
+	return teacher_settings.research_pending_count if teacher_settings else 0
 
 
 func start_synchronization_timer() -> void:

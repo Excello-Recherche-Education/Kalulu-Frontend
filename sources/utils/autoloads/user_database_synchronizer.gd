@@ -708,7 +708,7 @@ func _apply_server_response(response_body: Dictionary) -> void:
 			# The profile first: a student new to this device has to exist before its
 			# data can be filed under one of its devices.
 			if validate_student_data(response_student_data):
-				UserDataManager.teacher_settings.set_data_student_with_code(student_code, int(response_student_data.device_id as float), response_student_data.name as String, int(response_student_data.age as float), response_student_data.updated_at as String, str(response_student_data.get("locale", "")))
+				UserDataManager.teacher_settings.set_data_student_with_code(student_code, int(response_student_data.device_id as float), response_student_data.name as String, int(response_student_data.age as float), response_student_data.updated_at as String, str(response_student_data.get("locale", "")), response_student_data.get("research_shared"))
 			for section: String in SECTION_TIMESTAMP_FIELDS.keys():
 				# The profile carries "level" too: the current language's, which the
 				# level section of that language is the one to bring.
@@ -885,6 +885,8 @@ func synchronize() -> void:
 	stop_sync(true)
 	# The server answers: the logs can go too, behind everything else.
 	UserDataManager.upload_raw_logs()
+	# And the research requests waiting for an answer, for the settings button's badge.
+	UserDataManager.refresh_research_requests()
 
 
 ## The students whose records can go: on this device and on the server alike.

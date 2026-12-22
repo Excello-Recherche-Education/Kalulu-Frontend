@@ -18,6 +18,7 @@ var right_password_speech: AudioStream
 @onready var kalulu_button: CanvasItem = %KaluluButton
 @onready var guest_reminder: PanelContainer = %GuestReminder
 @onready var guest_reminder_label: Label = %GuestReminderLabel
+@onready var teacher_button: Button = $Footer/TeacherButton
 
 
 func _ready() -> void:
@@ -26,6 +27,7 @@ func _ready() -> void:
 	if Research.send_researcher_home(self):
 		return
 	_show_guest_reminder()
+	_show_research_requests()
 	
 	# Check if the database is connected, if not go to loader
 	if not Database.is_open:
@@ -78,6 +80,15 @@ func _show_guest_reminder() -> void:
 	panel.set_content_margin_all(32)
 	guest_reminder.add_theme_stylebox_override("panel", panel)
 	guest_reminder_label.add_theme_color_override("font_color", Design.NAVY)
+
+
+## Badges the settings button while research requests wait for the educator's
+## answer: they are answered in the settings, and this is where a teacher sees the
+## button. The count is the one the last synchronization or settings visit brought.
+func _show_research_requests() -> void:
+	var badge: CountBadge = CountBadge.attach_to(teacher_button)
+	badge.set_count(UserDataManager.get_research_pending_count())
+	UserDataManager.research_pending_count_changed.connect(badge.set_count)
 
 
 func _on_code_keypad_code_entered(password: String) -> void:

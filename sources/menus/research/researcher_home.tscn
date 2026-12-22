@@ -9,6 +9,7 @@
 [ext_resource type="FontFile" uid="uid://bj2rpti6g24kk" path="res://fonts/mulish/kalulu_mulish_bold.otf" id="7_bold"]
 [ext_resource type="Script" uid="uid://butr2cginorsi" path="res://sources/ui/fitted_button.gd" id="8_fitted"]
 [ext_resource type="PackedScene" uid="uid://bo7rpk4gebh24" path="res://sources/menus/settings/sound_settings_button.tscn" id="9_volume"]
+[ext_resource type="PackedScene" path="res://sources/menus/research/research_sharing_panel.tscn" id="10_sharing"]
 
 [node name="ResearcherHome" type="Control"]
 layout_mode = 3
@@ -145,6 +146,10 @@ theme_type_variation = &"CardLabel"
 text = "RESEARCH_HOME_INFO"
 autowrap_mode = 3
 
+[node name="SharingPanel" parent="Page/Scroll/Sections" instance=ExtResource("10_sharing")]
+unique_name_in_owner = true
+layout_mode = 2
+
 [node name="TermsOverlay" type="Control" parent="."]
 unique_name_in_owner = true
 visible = false
@@ -278,6 +283,7 @@ title_text = "LOGOUT_EVERYWHERE"
 content_text = "RESEARCHER_LOGOUT_EVERYWHERE_POPUP"
 
 [connection signal="pressed" from="Page/TitleRow/Actions/MenuButton" to="." method="_on_menu_button_pressed"]
+[connection signal="terms_required" from="Page/Scroll/Sections/SharingPanel" to="." method="on_terms_not_accepted"]
 [connection signal="id_pressed" from="Page/TitleRow/Actions/MenuButton/OverflowMenu" to="." method="_on_overflow_menu_id_pressed"]
 [connection signal="pressed" from="TermsOverlay/Card/Margin/Body/Buttons/SignOutButton" to="." method="_on_logout_pressed"]
 [connection signal="pressed" from="TermsOverlay/Card/Margin/Body/Buttons/AcceptTermsButton" to="." method="_on_accept_terms_button_pressed"]

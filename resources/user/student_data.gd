@@ -26,6 +26,11 @@ enum Level {
 ## the synchronization first exchanges the level with the server.
 @export var level_last_modified: String = ""
 @export var level_locale: String = ""
+## The "shared with researchers" box, ticked unless the educator unticked it -- for a
+## student whose parents refused. An unticked student never appears in a research
+## export. The server's: changed through /set_student_research_sharing only, never
+## by the synchronization, and read back from every answer that lists the students.
+@export var research_shared: bool = true
 
 
 func to_dict() -> Dictionary:

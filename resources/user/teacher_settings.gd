@@ -50,6 +50,10 @@ const AVAILABLE_CODES: Array[int] = [123, 124, 125, 126, 132, 134, 135, 136, 142
 ## before anything else (ResearchTerms). Empty on an educator.
 @export var researcher_terms_version: String = ""
 @export var researcher_terms_current: String = ""
+## How many research requests wait for this account's answer, as the server last said
+## (/research_shares): the badge on the settings button. Kept on disk so the badge
+## shows on the next launch, before anything has been asked.
+@export var research_pending_count: int = 0
 @export var education_method: EducationMethod
 @export var students: Dictionary[int, Array] = {} # int (device): Array[StudentData]
 ## The account's email address, "" for an account that signs in by phone only.
@@ -187,6 +191,10 @@ func update_from_dict(dict: Dictionary) -> void:
 			var server_locale: String = _valid_locale(student_dico.get("locale"))
 			student.locale = server_locale if not server_locale.is_empty() \
 					else known_locales.get(student.code, "")
+			if student_dico.get("research_shared") is bool:
+				student.research_shared = student_dico.research_shared
+			elif known_levels.has(student.code):
+				student.research_shared = known_levels[student.code].research_shared
 			var known_level: StudentData = known_levels.get(student.code)
 			if known_level != null and known_level.level == student.level:
 				student.level_last_modified = known_level.level_last_modified
@@ -440,7 +448,10 @@ func get_student_device(student_code: int) -> int:
 
 ## Stores the profile the server sent for `student_code`. `new_locale` is the
 ## student's language on the server; "" (a server that sends none) keeps the local one.
-func set_data_student_with_code(student_code: int, new_device_id: int, new_name: String, new_age: int, new_last_modified: String, new_locale: String = "") -> void:
+##
+## `research_shared` is the student's "shared with researchers" box as the profile
+## carries it; anything but a bool (a server without the box) keeps the local one.
+func set_data_student_with_code(student_code: int, new_device_id: int, new_name: String, new_age: int, new_last_modified: String, new_locale: String = "", research_shared: Variant = null) -> void:
 	update_student_device(student_code, new_device_id)
 	if not students.has(new_device_id):
 		students.set(new_device_id, [])
@@ -453,6 +464,8 @@ func set_data_student_with_code(student_code: int, new_device_id: int, new_name:
 			student_data.last_modified = new_last_modified
 			if not locale.is_empty():
 				student_data.locale = locale
+			if research_shared is bool:
+				student_data.research_shared = research_shared
 			return
 	if not found:
 		Log.warn("TeacherSettings: Student %d not found to set data on it. Creating new student data" % student_code)
@@ -462,6 +475,8 @@ func set_data_student_with_code(student_code: int, new_device_id: int, new_name:
 		new_student_data.name = new_name
 		new_student_data.age = new_age
 		new_student_data.last_modified = new_last_modified
+		if research_shared is bool:
+			new_student_data.research_shared = research_shared
 		students[new_device_id].append(new_student_data)
 
 

@@ -8,6 +8,8 @@ signal language_change_requested(code: int)
 const DEVICE_BUTTON_SCENE: PackedScene = preload("res://sources/menus/main/device_button.tscn")
 const LESSON_UNLOCK_SCENE: PackedScene = preload("res://sources/menus/settings/lesson_unlock.tscn")
 const BOSS_UNLOCK_SCENE: PackedScene = preload("res://sources/menus/settings/boss_unlock.tscn")
+## The tick that fills a box in, as on the other boxes of the settings.
+const TICK_ICON_PATH: String = "res://assets/menus/icons/done.svg"
 # One tint per device card, cycled when a teacher has more devices than colours.
 const DEVICE_COLORS: Array[Color] = [
 	Color("9670e0"),
@@ -59,6 +61,12 @@ var _rows_locale: String = ""
 @onready var language_button: Button = %LanguageButton
 @onready var scroll_container: ScrollContainer = %ScrollContainer
 @onready var pack_missing_label: Label = %PackMissingLabel
+## The student's "shared with researchers" box, ticked by default; a teacher unticks it
+## for a student whose parents refused. Not for a guest, which no researcher can reach.
+@onready var research_row: HBoxContainer = %ResearchRow
+@onready var research_shared_check: Button = %ResearchSharedCheck
+@onready var research_shared_label: Label = %ResearchSharedLabel
+@onready var research_disclaimer_label: Label = %ResearchDisclaimerLabel
 
 
 func _ready() -> void:
@@ -70,6 +78,7 @@ func _ready() -> void:
 	device_selection_container.hide()
 	pack_missing_label.hide()
 	visibility_changed.connect(_on_visibility_changed)
+	research_shared_label.gui_input.connect(_on_research_shared_label_gui_input)
 
 
 ## Builds the lesson rows ahead of any student being chosen.
@@ -235,6 +244,7 @@ func _on_student_changed(value: int)-> void:
 		if student_data.code == value:
 			name_line_edit.text = student_data.name
 			break
+	_show_research_sharing()
 
 
 ## Writes the student's language on its button.
@@ -261,6 +271,69 @@ func _student_locale() -> String:
 		return ""
 	return UserDataManager.teacher_settings.get_student_locale(student)
 
+
+#region Shared with researchers
+
+## Puts the student's box in the position the server last gave it. The parents'
+## authorisation is spelled out for a teacher, whose students are other people's
+## children; a parent shares their own child's data.
+func _show_research_sharing() -> void:
+	var settings: TeacherSettings = UserDataManager.teacher_settings
+	research_row.visible = settings != null and not settings.is_guest
+	if not research_row.visible:
+		return
+	var student_data: StudentData = settings.get_student_with_code(student)
+	research_shared_check.button_pressed = student_data == null or student_data.research_shared
+	research_disclaimer_label.visible = settings.account_type == TeacherSettings.AccountType.TEACHER
+	_refresh_research_shared_check()
+
+
+func _refresh_research_shared_check() -> void:
+	research_shared_check.icon = load(TICK_ICON_PATH) as Texture2D if research_shared_check.button_pressed else null
+
+
+## Ticks or unticks the box on the server first: an unticked student must never reach
+## an export, and only the server builds them. Online only; the box goes back to where
+## it was when the server cannot be told.
+func _on_research_shared_check_pressed() -> void:
+	var shared: bool = research_shared_check.button_pressed
+	var code: int = int(student)
+	_refresh_research_shared_check()
+	research_shared_check.disabled = true
+	var res: Dictionary = await Research.api().set_student_research_sharing(code, shared)
+	if not is_inside_tree():
+		return
+	research_shared_check.disabled = false
+	var body: Dictionary = res.body if res.get("body") is Dictionary else {}
+	if int(res.get("code", 0)) != 200:
+		Log.warn("LessonUnlocks: The research box of student %d could not be set (code %d)" % [code, int(res.get("code", 0))])
+		research_shared_check.set_pressed_no_signal(not shared)
+		_refresh_research_shared_check()
+		if teacher_settings:
+			teacher_settings.report_research_sharing_failure()
+		return
+	var student_data: StudentData = UserDataManager.teacher_settings.get_student_with_code(code) \
+			if UserDataManager.teacher_settings else null
+	if student_data:
+		student_data.research_shared = body.get("research_shared", shared) == true
+		# The server moved the student's timestamp: the next synchronization finds
+		# the profile as it is, rather than pushing an older one back.
+		if body.get("updated_at") is String:
+			student_data.last_modified = body.updated_at
+		UserDataManager.save_teacher_settings()
+	Log.info("LessonUnlocks: Student %d %s researchers" % [code, "shared with" if shared else "kept from"])
+
+
+## The wording toggles the box too, so the whole line is the target.
+func _on_research_shared_label_gui_input(event: InputEvent) -> void:
+	var click: InputEventMouseButton = event as InputEventMouseButton
+	if not click or click.button_index != MOUSE_BUTTON_LEFT or not click.pressed or research_shared_check.disabled:
+		return
+	research_shared_label.accept_event()
+	research_shared_check.button_pressed = not research_shared_check.button_pressed
+	_on_research_shared_check_pressed()
+
+#endregion
 
 func _on_back_button_pressed() -> void:
 	if not progression:
