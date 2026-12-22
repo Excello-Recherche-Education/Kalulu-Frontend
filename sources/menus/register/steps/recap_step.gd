@@ -72,7 +72,14 @@ func on_enter() -> void:
 	if not teacher_settings:
 		return
 
-	email.text = tr("SUMMARY_EMAIL").format({"mail": teacher_settings.email})
+	# The identifier as the server will store it, for a phone in its international
+	# form: the last chance to see a typo before the account exists.
+	if teacher_settings.email.is_empty() and not teacher_settings.phone.is_empty():
+		var shown: String = teacher_settings.phone_display if not teacher_settings.phone_display.is_empty() \
+				else teacher_settings.phone
+		email.text = tr("SUMMARY_PHONE").format({"phone": shown})
+	else:
+		email.text = tr("SUMMARY_EMAIL").format({"mail": teacher_settings.email})
 	account_type.text = tr("SUMMARY_TYPE").format({"type":
 		tr((TeacherSettings.AccountType.keys()[teacher_settings.account_type] as String).to_upper())})
 
