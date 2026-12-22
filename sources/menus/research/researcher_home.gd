@@ -26,6 +26,9 @@ const SIGNED_OUT_SCENE_PATH: String = EntryFlow.WELCOME_SCENE_PATH
 @onready var institution_label: Label = %InstitutionLabel
 @onready var identifier_label: Label = %IdentifierLabel
 @onready var export_card: ResearchExportCard = %ExportCard
+## The terms of use and privacy policy the account accepted, and the newer ones.
+@onready var legal_documents_card: LegalDocumentsCard = %LegalDocumentsCard
+@onready var consent_overlay: ConsentOverlay = %ConsentOverlay
 @onready var sharing_panel: ResearchSharingPanel = %SharingPanel
 @onready var menu_button: Button = %MenuButton
 @onready var overflow_menu: PopupMenu = %OverflowMenu
@@ -77,8 +80,12 @@ func show_account() -> void:
 	institution_label.text = settings.institution
 	institution_label.visible = not settings.institution.is_empty()
 	identifier_label.text = settings.identifier()
+	legal_documents_card.show_consents(settings)
 	if not settings.researcher_terms_up_to_date():
 		show_terms(settings.researcher_terms_current)
+	elif ConsentOverlay.worth_offering():
+		# The researcher terms come first, and block; these do not.
+		consent_overlay.open_for(settings)
 
 
 ## Asks the server for the account as it is now: the terms in force can have changed
@@ -92,6 +99,7 @@ func _refresh_account() -> void:
 		Log.info("ResearcherHome: The account could not be refreshed (code %d)" % int(res.get("code", 0)))
 		return
 	UserDataManager.teacher_settings.update_role_from_dict(res.body as Dictionary)
+	UserDataManager.teacher_settings.take_consents(res.body as Dictionary)
 	UserDataManager.save_teacher_settings()
 	if not UserDataManager.is_researcher():
 		# The server says this is an educator's account after all.
@@ -141,6 +149,8 @@ func _on_accept_terms_button_pressed() -> void:
 		UserDataManager.save_teacher_settings()
 		Log.info("ResearcherHome: Researcher terms %s accepted" % settings.researcher_terms_version)
 		terms_overlay.hide()
+		if ConsentOverlay.worth_offering():
+			consent_overlay.open_for(settings)
 		# What the terms held back can be read now.
 		await sharing_panel.refresh()
 		if is_inside_tree():
@@ -154,6 +164,17 @@ func _on_accept_terms_button_pressed() -> void:
 	Log.warn("ResearcherHome: Accepting the researcher terms failed with code %d" % int(res.get("code", 0)))
 	terms_error_label.text = tr(Research.failure_message(int(res.get("code", 0)), body))
 	terms_error_label.show()
+
+#endregion
+
+#region Terms of use and privacy policy
+
+func _on_consent_review_requested() -> void:
+	consent_overlay.open_for(UserDataManager.teacher_settings)
+
+
+func _on_consent_overlay_closed(_accepted: bool) -> void:
+	legal_documents_card.show_consents(UserDataManager.teacher_settings)
 
 #endregion
 

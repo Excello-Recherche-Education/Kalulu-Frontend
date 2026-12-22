@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3 uid="uid://cwyqhwjbxk8m3"]
+[gd_scene load_steps=17 format=3 uid="uid://cwyqhwjbxk8m3"]
 
 [ext_resource type="Script" uid="uid://dd73v8cop032e" path="res://sources/menus/welcome/welcome.gd" id="1_welcome"]
 [ext_resource type="Theme" uid="uid://dgm2dtg03o4y8" path="res://resources/themes/menu_theme.tres" id="2_theme"]
@@ -15,6 +15,7 @@
 [ext_resource type="PackedScene" uid="uid://bhdh5xfyauss0" path="res://sources/ui/popup.tscn" id="12_popup"]
 [ext_resource type="Script" uid="uid://d11s766w1iisy" path="res://sources/ui/phone_country_field.gd" id="13_country"]
 [ext_resource type="PackedScene" path="res://sources/menus/welcome/phone_reset_panel.tscn" id="14_reset"]
+[ext_resource type="PackedScene" path="res://sources/menus/account/consent_overlay.tscn" id="20_consent"]
 
 [node name="Welcome" type="Control"]
 layout_mode = 3
@@ -224,3 +225,7 @@ unique_name_in_owner = true
 title_text = "GUEST_ACCOUNT"
 content_text = "GUEST_ACCOUNT_POPUP"
 confirm_text_override = "GUEST_ACCOUNT_CONFIRM"
+
+[node name="ConsentOverlay" parent="." instance=ExtResource("20_consent")]
+unique_name_in_owner = true
+layout_mode = 1

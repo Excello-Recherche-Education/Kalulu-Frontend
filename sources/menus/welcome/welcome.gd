@@ -103,6 +103,8 @@ var leaving: bool = false
 @onready var guest_popup: ConfirmPopup = %GuestPopup
 ## The reset by code, for an account that signs in by phone.
 @onready var phone_reset_panel: PhoneResetPanel = %PhoneResetPanel
+## The terms of use and privacy policy, after a sign-in, when newer ones wait.
+@onready var consent_overlay: ConsentOverlay = %ConsentOverlay
 
 
 func _ready() -> void:
@@ -209,6 +211,14 @@ func _on_next_pressed() -> void:
 		if _change_scene(Research.HOME_SCENE_PATH) != OK:
 			_end_request()
 		return
+
+	if ConsentOverlay.worth_offering():
+		# Put in front of the adult who has just signed in, never of a child later.
+		# Accepted or put off, the sign-in carries on: nothing waits on it.
+		Log.info("Welcome: Newer documents wait for the account's acceptance")
+		await consent_overlay.ask()
+		if not is_inside_tree():
+			return
 
 	Log.info("Welcome: Login successful, synchronizing")
 	# On a fresh install the language pack is not downloaded yet, and the

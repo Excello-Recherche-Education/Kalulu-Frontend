@@ -54,6 +54,11 @@ const AVAILABLE_CODES: Array[int] = [123, 124, 125, 126, 132, 134, 135, 136, 142
 ## (/research_shares): the badge on the settings button. Kept on disk so the badge
 ## shows on the next launch, before anything has been asked.
 @export var research_pending_count: int = 0
+## The account's consent records as the server last gave them (`consents` in /login,
+## /register, /get_user_data and /accept_terms): for the terms of use and the privacy
+## policy, the version accepted and when, the version in force, whether it is up to
+## date; and `required`, true while either is not. {} from a server without them.
+@export var consents: Dictionary = {}
 @export var education_method: EducationMethod
 @export var students: Dictionary[int, Array] = {} # int (device): Array[StudentData]
 ## The account's email address, "" for an account that signs in by phone only.
@@ -113,6 +118,11 @@ var account_kind: int:
 		role = Role.EDUCATOR
 		account_type = AccountType.PARENT if value == AccountKind.PARENT else AccountType.TEACHER
 var password: String
+## The versions of the terms of use and of the privacy policy the registration
+## showed, sent with it; "" until the conditions step is passed. Not kept: the
+## server's record (`consents`) is what the account accepted.
+var terms_version: String = ""
+var privacy_policy_version: String = ""
 ## The country picked next to the phone field at registration, an ISO 3166 code
 ## ("FR"), for a number typed without its "+". Sent with it, never kept.
 var phone_region: String = ""
@@ -145,6 +155,7 @@ func update_from_dict(dict: Dictionary) -> void:
 	if dict.get("education_method") is int or dict.get("education_method") is float:
 		education_method = int(dict.education_method) as EducationMethod
 	update_role_from_dict(dict)
+	take_consents(dict)
 	# Either can be null now: an account has an email, a phone number, or both.
 	if dict.has("email"):
 		email = dict.email if dict.email is String else ""
@@ -216,6 +227,43 @@ func update_role_from_dict(dict: Dictionary) -> void:
 	for field: String in ["display_name", "institution", "researcher_terms_version", "researcher_terms_current"]:
 		if dict.get(field) is String:
 			set(field, dict[field])
+
+
+## Keeps the `consents` block of a 4.0 answer. An answer without one -- a 3.x
+## server, or a route that does not carry it -- leaves the last one known.
+func take_consents(dict: Dictionary) -> void:
+	if dict.get("consents") is Dictionary:
+		consents = (dict.consents as Dictionary).duplicate(true)
+
+
+## Whether the server says the account has not accepted the documents in force:
+## unknown (an account from before the records) or an older version.
+func consents_required() -> bool:
+	return consents.get("required") == true
+
+
+## What the server says about `document` (LegalDocuments.TERMS or PRIVACY_POLICY):
+## accepted_version, accepted_at, current_version, up_to_date. {} when it says nothing.
+func consent_of(document: String) -> Dictionary:
+	return consents[document] if consents.get(document) is Dictionary else {}
+
+
+## The documents the account has still to accept, in LegalDocuments.DOCUMENTS order.
+func outdated_documents() -> Array[String]:
+	var outdated: Array[String] = []
+	if not consents_required():
+		return outdated
+	for document: String in LegalDocuments.DOCUMENTS:
+		var record: Dictionary = consent_of(document)
+		if not record.is_empty() and record.get("up_to_date") != true:
+			outdated.append(document)
+	return outdated
+
+
+## The version of `document` the server has in force, "" when it has not said.
+func current_version_of(document: String) -> String:
+	var current: Variant = consent_of(document).get("current_version")
+	return str(current) if current != null else ""
 
 
 ## The role the server writes as `name`. Anything unknown reads as an educator, the
@@ -300,6 +348,7 @@ func to_dict() -> Dictionary:
 		"last_modified": last_modified,
 		"language": language
 	}
+	_add_consent_versions(dict)
 	if not email.is_empty():
 		dict["email"] = email
 	if not phone.is_empty():
@@ -329,6 +378,7 @@ func _researcher_registration() -> Dictionary:
 		"institution": institution.strip_edges(),
 		"researcher_terms_version": researcher_terms_version,
 	}
+	_add_consent_versions(dict)
 	if not email.is_empty():
 		dict["email"] = email
 	if not phone.is_empty():
@@ -336,6 +386,15 @@ func _researcher_registration() -> Dictionary:
 		if not phone_region.is_empty():
 			dict["phone_region"] = phone_region
 	return dict
+
+
+## The versions of the documents the registration showed, as /register reads them.
+## None before the conditions step: the server then refuses with CONSENT_REQUIRED.
+func _add_consent_versions(dict: Dictionary) -> void:
+	if not terms_version.is_empty():
+		dict["terms_version"] = terms_version
+	if not privacy_policy_version.is_empty():
+		dict["privacy_policy_version"] = privacy_policy_version
 
 
 ## A copy of these settings that shares nothing with them.

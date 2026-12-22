@@ -851,6 +851,7 @@ func adopt_guest_for(infos: Dictionary) -> bool:
 	registered.phone = phone
 	registered.account_id = account_id
 	registered.take_tokens(infos)
+	registered.take_consents(infos)
 	if infos.has("last_modified") and infos.last_modified is String:
 		registered.last_modified = infos.last_modified
 	Log.info("UserDataManager: The guest on this device belongs to %s; joining it" % Log.mask_identifier(identifier))

@@ -4,6 +4,7 @@
 
 [node name="ResearcherTermsStep" instance=ExtResource("1_conditions")]
 step_name = "researcher_terms"
+shows_legal_documents = false
 
 [node name="Title" parent="." index="2"]
 text = "RESEARCHER_TERMS"

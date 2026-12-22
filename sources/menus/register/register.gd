@@ -393,7 +393,11 @@ func _submit() -> void:
 		var body: Dictionary = res.body as Dictionary if res.get("body") is Dictionary else {}
 		if body.has("message"):
 			from_the_server = str(body.message)
-		var refusal: String = Research.registration_refusal(body) if register_data.is_researcher() else ""
+		# Documents newer than this app's come first: no other answer can be acted on
+		# until the app is updated.
+		var refusal: String = LegalDocuments.registration_refusal(body)
+		if refusal.is_empty() and register_data.is_researcher():
+			refusal = Research.registration_refusal(body)
 		if not refusal.is_empty():
 			from_the_server = tr(refusal).format({"minutes": ServerManagerClass.minutes_to_wait(body)})
 		await _show_failure(res.code as int, from_the_server)
@@ -412,6 +416,8 @@ func _submit() -> void:
 		register_data.phone = res.body.phone
 	# The role as the server recorded it, with a researcher's name, institution and terms.
 	register_data.update_role_from_dict(res.body as Dictionary)
+	# The documents just accepted, as the server recorded them.
+	register_data.take_consents(res.body as Dictionary)
 	if mode == Mode.REGISTER_GUEST:
 		# Frozen as the server accepted it, so a retry cannot be steered by an answer
 		# changed afterwards: the account exists under this address, with these codes.

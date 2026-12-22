@@ -121,7 +121,7 @@ const GUEST_ROUTES: PackedStringArray = ["language", "checkemail", "check_identi
 const RESEARCHER_ROUTES: PackedStringArray = ["health", "language", "checkemail", "check_identifier",
 		"register", "login", "forgot", "attestation_challenge", "request_reset_code", "reset_with_code",
 		"refresh", "logout", "get_user_data", "delete_account", "get_language", "set_language",
-		"accept_researcher_terms", "research_code", "regenerate_research_code", "research_share_request",
+		"accept_researcher_terms", "accept_terms", "research_code", "regenerate_research_code", "research_share_request",
 		"research_shares", "answer_research_share", "end_research_share", "request_research_export",
 		"research_export_status", "research_export_download"]
 ## What the server answers a route this account's role may not call, and what the app
@@ -597,6 +597,21 @@ func accept_researcher_terms(version: String) -> Dictionary:
 	loading_rect.show()
 	Log.info("ServerManager: Researcher terms %s accepted" % version)
 	await _post_json_request("accept_researcher_terms", {"researcher_terms_version": version})
+	return _response()
+
+
+## Records that the account accepted the terms of use of `terms_version` and the
+## privacy policy of `privacy_policy_version`, which must be the versions in force;
+## "" leaves a document out. The answer carries the account's `consents`.
+func accept_terms(terms_version: String, privacy_policy_version: String) -> Dictionary:
+	loading_rect.show()
+	var data: Dictionary = {}
+	if not terms_version.is_empty():
+		data["terms_version"] = terms_version
+	if not privacy_policy_version.is_empty():
+		data["privacy_policy_version"] = privacy_policy_version
+	Log.info("ServerManager: Documents accepted: %s" % ", ".join(PackedStringArray(data.keys())))
+	await _post_json_request("accept_terms", data)
 	return _response()
 
 

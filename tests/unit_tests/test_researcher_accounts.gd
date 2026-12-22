@@ -263,7 +263,7 @@ func test_choosing_researcher_asks_the_name_institution_and_terms_and_no_codes()
 	var names: Array[String] = []
 	for step: Step in wizard.current_steps:
 		names.append(step.step_name)
-	assert_eq(names, ["language", "type", "researcher_identity", "credentials", "password", "",
+	assert_eq(names, ["language", "type", "researcher_identity", "credentials", "password", "conditions",
 			"researcher_terms"] as Array[String], "no device, student or recap step")
 	assert_eq(wizard.current_step, 2)
 	# The terms step's bookkeeping, run from a step that is not the last, so that the

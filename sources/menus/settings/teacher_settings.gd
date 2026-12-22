@@ -3,6 +3,7 @@ extends Control
 
 ## Items in the overflow menu, in the order the PopupMenu lists them.
 enum OverflowItem {
+	MY_ACCOUNT,
 	CHANGE_LANGUAGE,
 	LOGOUT,
 	LOGOUT_EVERYWHERE,
@@ -80,6 +81,13 @@ var research_badge: CountBadge
 @onready var research_button: Button = %ResearchButton
 @onready var research_overlay: Control = %ResearchOverlay
 @onready var research_sharing_panel: ResearchSharingPanel = %ResearchSharingPanel
+## The account's page: the documents it accepted, its data, its identifier.
+@onready var account_overlay: Control = %AccountOverlay
+@onready var legal_documents_card: LegalDocumentsCard = %LegalDocumentsCard
+## Says newer documents wait, until they are accepted.
+@onready var consent_banner: PanelContainer = %ConsentBanner
+@onready var consent_banner_label: Label = %ConsentBannerLabel
+@onready var consent_overlay: ConsentOverlay = %ConsentOverlay
 
 
 func _ready() -> void:
@@ -105,6 +113,10 @@ func _ready() -> void:
 		education_method_option_button.select(UserDataManager.teacher_settings.education_method)
 	_show_guest_state()
 	_show_research_requests()
+	_show_consents()
+	var settings: TeacherSettings = UserDataManager.teacher_settings
+	if settings and not settings.is_guest and not settings.token.is_empty():
+		_refresh_consents.call_deferred()
 
 	# Internet mandatory to add student because only the server can ensure the student code is not a duplicate.
 	# A guest allocates its own codes, so it needs no server and does not wait on the check.
@@ -169,8 +181,10 @@ func _show_guest_state() -> void:
 	# warning before it has to say so.
 	overflow_menu.set_item_text(overflow_menu.get_item_index(OverflowItem.DELETE_ACCOUNT),
 			"DELETE_GUEST_ACCOUNT")
-	# No server knows a guest, so there are no other devices to sign out.
+	# No server knows a guest, so there are no other devices to sign out, and no
+	# account on a server to show.
 	overflow_menu.remove_item(overflow_menu.get_item_index(OverflowItem.LOGOUT_EVERYWHERE))
+	overflow_menu.remove_item(overflow_menu.get_item_index(OverflowItem.MY_ACCOUNT))
 	delete_popup.title_text = "DELETE_GUEST_ACCOUNT"
 	delete_popup.content_text = "DELETE_GUEST_ACCOUNT_POPUP"
 
@@ -192,6 +206,52 @@ func _on_register_button_pressed() -> void:
 	RegisterWizard.next_mode = RegisterWizard.Mode.REGISTER_GUEST
 	await OpeningCurtain.close()
 	get_tree().change_scene_to_file(REGISTER_SCENE_PATH)
+
+#endregion
+
+#region The account's page and its documents
+
+## Shows the banner while the account has documents to accept, and the account page's
+## card as the server last said. A guest has neither: it registers to have an account.
+func _show_consents() -> void:
+	var settings: TeacherSettings = UserDataManager.teacher_settings
+	var waiting: bool = settings != null and not settings.is_guest and not settings.outdated_documents().is_empty()
+	consent_banner.visible = waiting
+	if waiting:
+		var panel: StyleBoxFlat = MenuTheme.flat_stylebox(Design.WARNING, Design.CARD_RADIUS)
+		panel.set_content_margin_all(40)
+		consent_banner.add_theme_stylebox_override("panel", panel)
+		consent_banner_label.add_theme_color_override("font_color", Design.NAVY)
+	legal_documents_card.show_consents(settings)
+
+
+## Asks the server for the account's consents -- new documents can be in force since
+## the sign-in -- and puts them in front of the account once in this run. Nothing is
+## said when the server cannot be reached: the screen keeps what this device knows.
+func _refresh_consents() -> void:
+	var res: Dictionary = await AccountApi.api().get_user_data()
+	if not is_inside_tree() or not UserDataManager.teacher_settings:
+		return
+	if int(res.get("code", 0)) != 200 or not res.get("body") is Dictionary:
+		Log.info("SettingsTeacherSettings: The account's consents could not be read (code %d)" % int(res.get("code", 0)))
+	else:
+		UserDataManager.teacher_settings.take_consents(res.body as Dictionary)
+		UserDataManager.save_teacher_settings()
+		_show_consents()
+	if ConsentOverlay.worth_offering():
+		consent_overlay.open_for(UserDataManager.teacher_settings)
+
+
+func _on_account_close_button_pressed() -> void:
+	account_overlay.hide()
+
+
+func _on_consent_review_requested() -> void:
+	consent_overlay.open_for(UserDataManager.teacher_settings)
+
+
+func _on_consent_overlay_closed(_accepted: bool) -> void:
+	_show_consents()
 
 #endregion
 
@@ -419,6 +479,8 @@ func _on_light_graphics_label_gui_input(event: InputEvent) -> void:
 
 func _on_overflow_menu_id_pressed(id: int) -> void:
 	match id:
+		OverflowItem.MY_ACCOUNT:
+			account_overlay.show()
 		OverflowItem.CHANGE_LANGUAGE:
 			_on_change_language_button_pressed()
 		OverflowItem.LOGOUT:
