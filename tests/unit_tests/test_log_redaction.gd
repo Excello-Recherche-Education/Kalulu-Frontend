@@ -42,6 +42,27 @@ func test_redact_replaces_any_bearer_header() -> void:
 	assert_string_contains(line, "Bearer " + Log.REDACTED_TOKEN)
 
 
+func test_mask_phone_keeps_two_digits_at_each_end() -> void:
+	assert_eq(Log.mask_phone("+33612345678"), "+33***78")
+	assert_eq(Log.mask_phone("06 12 34 56 78"), "06***78", "a number typed by hand too")
+	assert_eq(Log.mask_phone("12"), "***")
+	assert_eq(Log.mask_phone(""), "")
+
+
+func test_mask_identifier_picks_the_mask_by_shape() -> void:
+	assert_eq(Log.mask_identifier("jane@example.org"), "j***@e***.org")
+	assert_eq(Log.mask_identifier("+5491123456789"), "+54***89")
+
+
+func test_redact_masks_a_phone_number_in_international_form() -> void:
+	var line: String = Log.redact("Register: phone +33612345678 accepted, then +5491123456789")
+	assert_false("612345678" in line)
+	assert_false("1123456789" in line)
+	assert_string_contains(line, "+33***78")
+	assert_string_contains(line, "+54***89")
+	assert_eq(Log.redact(line), line, "masking twice changes nothing")
+
+
 func test_redact_is_idempotent() -> void:
 	var once: String = Log.redact("j@example.org Bearer abc")
 	assert_eq(Log.redact(once), once)
