@@ -106,7 +106,7 @@ const HTTP_RESULT_NAMES: Dictionary[int, String] = {
 ## which registering a guest uses to claim an account it created on an attempt whose
 ## answer was lost. Every other route acts on an account the server has never heard
 ## of for a guest.
-const GUEST_ROUTES: PackedStringArray = ["language", "checkemail", "register", "login"]
+const GUEST_ROUTES: PackedStringArray = ["language", "checkemail", "check_identifier", "register", "login"]
 ## What a refused guest request answers, in place of the server's 401. Not 401: a
 ## caller reading that as "the account is gone" would sign the guest out.
 const GUEST_REFUSED_CODE: int = 403
@@ -411,28 +411,51 @@ func first_login_student() -> void:
 	await _post_json_request("submit_student_session", {"student_id": UserDataManager.student})
 
 
+## The 3.x check of an email address. The app asks /check_identifier; this stays for
+## the integration test, which runs against servers that may not have it yet.
 func check_email(email: String) -> Dictionary:
 	loading_rect.show()
 	await _get_request("checkemail", {"mail": email})
 	return _response()
 
 
+## Whether `identifier` -- an email, or a phone number typed in the country `region`
+## (an ISO 3166 code, "" for one typed with its "+") -- is free to register. The answer
+## gives it normalised, as /register will store it, and written for people.
+func check_identifier(identifier: String, region: String = "") -> Dictionary:
+	loading_rect.show()
+	var data: Dictionary = {"identifier": identifier}
+	if not region.is_empty():
+		data["region"] = region
+	await _post_json_request("check_identifier", data)
+	return _response()
+
+
 func register(data: Dictionary) -> Dictionary:
 	loading_rect.show()
-	if data.has("email"):
-		Log.info("ServerManager: Registration request initiated for %s" % Log.mask_email(str(data.email)))
-	else:
-		Log.error("ServerManager: Registration request cancelled: email not provided")
+	var identifier: String = str(data.get("email", data.get("phone", "")))
+	if identifier.is_empty():
+		Log.error("ServerManager: Registration request cancelled: neither an email nor a phone provided")
 		reset_result()
 		return _response()
+	Log.info("ServerManager: Registration request initiated for %s" % Log.mask_identifier(identifier))
 	await _post_json_request("register", data)
 	return _response()
 
 
-func login(mail: String, password: String) -> Dictionary:
+## Signs in with an email address or a phone number. `region` is the country picked
+## next to the field, for a number typed without its "+"; the server ignores it for
+## an email.
+func login(identifier: String, password: String, region: String = "") -> Dictionary:
 	loading_rect.show()
-	Log.info("ServerManager: Login request initiated for %s" % Log.mask_email(mail))
-	await _post_json_request("login", {"mail": mail, "password": password})
+	Log.info("ServerManager: Login request initiated for %s" % Log.mask_identifier(identifier))
+	var data: Dictionary = {"identifier": identifier, "password": password}
+	if "@" in identifier:
+		# What a server from before phone accounts reads, which the next one accepts too.
+		data["mail"] = identifier
+	elif not region.is_empty():
+		data["region"] = region
+	await _post_json_request("login", data)
 	return _response()
 
 
@@ -902,6 +925,15 @@ func _create_request_headers(content_type_json: bool = false) -> PackedStringArr
 		headers.append("Content-Type: application/json")
 	Log.trace("ServerManager: Create Header: " + describe_headers(headers))
 	return headers
+
+
+## The minutes a refusal's `retry_after` (seconds, on every 429 and on some 503s)
+## asks to wait, at least one.
+static func minutes_to_wait(body: Dictionary) -> int:
+	var seconds: Variant = body.get("retry_after")
+	if not (seconds is int or seconds is float):
+		return 1
+	return maxi(1, ceili(float(seconds) / 60.0))
 
 
 ## The header names only: the Authorization header carries the account's token.
