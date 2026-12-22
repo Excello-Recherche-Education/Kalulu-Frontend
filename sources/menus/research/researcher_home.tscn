@@ -14,6 +14,7 @@
 [ext_resource type="PackedScene" path="res://sources/menus/account/legal_documents_card.tscn" id="12_documents"]
 [ext_resource type="PackedScene" path="res://sources/menus/account/consent_overlay.tscn" id="13_consent"]
 [ext_resource type="PackedScene" path="res://sources/menus/account/data_export_card.tscn" id="14_data"]
+[ext_resource type="PackedScene" path="res://sources/menus/account/identifier_card.tscn" id="15_identifier"]
 
 [node name="ResearcherHome" type="Control"]
 layout_mode = 3
@@ -155,6 +156,10 @@ unique_name_in_owner = true
 layout_mode = 2
 
 [node name="SharingPanel" parent="Page/Scroll/Sections" instance=ExtResource("10_sharing")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="IdentifierCard" parent="Page/Scroll/Sections" instance=ExtResource("15_identifier")]
 unique_name_in_owner = true
 layout_mode = 2
 
@@ -313,3 +318,4 @@ content_text = "RESEARCHER_LOGOUT_EVERYWHERE_POPUP"
 [connection signal="accepted" from="LogoutEverywherePopup" to="." method="_on_logout_everywhere_popup_accepted"]
 [connection signal="accept_requested" from="Page/Scroll/Sections/LegalDocumentsCard" to="." method="_on_consent_review_requested"]
 [connection signal="closed" from="ConsentOverlay" to="." method="_on_consent_overlay_closed"]
+[connection signal="identifier_changed" from="Page/Scroll/Sections/IdentifierCard" to="." method="show_account"]

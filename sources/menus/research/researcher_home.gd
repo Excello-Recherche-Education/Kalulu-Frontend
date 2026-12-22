@@ -28,6 +28,8 @@ const SIGNED_OUT_SCENE_PATH: String = EntryFlow.WELCOME_SCENE_PATH
 @onready var export_card: ResearchExportCard = %ExportCard
 ## The terms of use and privacy policy the account accepted, and the newer ones.
 @onready var legal_documents_card: LegalDocumentsCard = %LegalDocumentsCard
+## What the account signs in with, and the form that changes it.
+@onready var identifier_card: IdentifierCard = %IdentifierCard
 ## The researcher's own account data, apart from the research export above it.
 @onready var data_export_card: DataExportCard = %DataExportCard
 @onready var consent_overlay: ConsentOverlay = %ConsentOverlay
@@ -84,6 +86,7 @@ func show_account() -> void:
 	institution_label.text = settings.institution
 	institution_label.visible = not settings.institution.is_empty()
 	identifier_label.text = settings.identifier()
+	identifier_card.show_identifiers(settings)
 	legal_documents_card.show_consents(settings)
 	if not settings.researcher_terms_up_to_date():
 		show_terms(settings.researcher_terms_current)

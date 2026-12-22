@@ -85,6 +85,7 @@ var research_badge: CountBadge
 @onready var account_overlay: Control = %AccountOverlay
 @onready var legal_documents_card: LegalDocumentsCard = %LegalDocumentsCard
 @onready var data_export_card: DataExportCard = %DataExportCard
+@onready var identifier_card: IdentifierCard = %IdentifierCard
 ## Says newer documents wait, until they are accepted.
 @onready var consent_banner: PanelContainer = %ConsentBanner
 @onready var consent_banner_label: Label = %ConsentBannerLabel
@@ -245,6 +246,7 @@ func _refresh_consents() -> void:
 
 ## The account's page, with where its data export stands, read when it opens.
 func _open_account_page() -> void:
+	identifier_card.show_identifiers(UserDataManager.teacher_settings)
 	account_overlay.show()
 	await data_export_card.refresh()
 

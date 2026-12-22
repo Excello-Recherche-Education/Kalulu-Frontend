@@ -123,7 +123,8 @@ const RESEARCHER_ROUTES: PackedStringArray = ["health", "language", "checkemail"
 		"refresh", "logout", "get_user_data", "delete_account", "get_language", "set_language",
 		"accept_researcher_terms", "accept_terms", "research_code", "regenerate_research_code", "research_share_request",
 		"research_shares", "answer_research_share", "end_research_share", "request_research_export",
-		"research_export_status", "research_export_download", "request_data_export", "data_export_status"]
+		"research_export_status", "research_export_download", "request_data_export", "data_export_status",
+		"change_identifier"]
 ## What the server answers a route this account's role may not call, and what the app
 ## answers in its place for a researcher.
 const ROLE_FORBIDDEN_CODE: int = 403
@@ -630,6 +631,17 @@ func request_data_export() -> Dictionary:
 func data_export_status(export_id: int = 0) -> Dictionary:
 	var params: Dictionary = {"id": export_id} if export_id > 0 else {}
 	await _get_request("data_export_status", params)
+	return _response()
+
+
+## Changes the email or the phone number the account signs in with. `data` holds the
+## password, asked again, and "email", or "phone" with its "phone_region". The answer
+## gives both identifiers as the server stores them. A wrong password is a 403, not a
+## 401: the device stays signed in.
+func change_identifier(data: Dictionary) -> Dictionary:
+	loading_rect.show()
+	Log.info("ServerManager: Change of the account's %s requested" % ("phone number" if data.has("phone") else "email"))
+	await _post_json_request("change_identifier", data)
 	return _response()
 
 
