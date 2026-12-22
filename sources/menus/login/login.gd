@@ -22,6 +22,9 @@ var right_password_speech: AudioStream
 
 func _ready() -> void:
 	UserDataManager.stop_synchronization_timer()
+	# A researcher has no students, so no code to type here.
+	if Research.send_researcher_home(self):
+		return
 	_show_guest_reminder()
 	
 	# Check if the database is connected, if not go to loader
@@ -82,6 +85,8 @@ func _on_code_keypad_code_entered(password: String) -> void:
 	if UserDataManager.student_exists(password):
 		Log.info("LoginScreen: Student code %s found locally, synchronizing before login" % password)
 		await UserDataManager.user_database_synchronizer.synchronize()
+		if await _fetch_missing_pack_for(int(password)):
+			return
 		var login_success: bool = UserDataManager.login_student(password)
 		Log.info("LoginScreen: Login attempt for student code %s returned %s" % [password, str(login_success)])
 		kalulu_button.hide()
@@ -101,6 +106,26 @@ func _on_code_keypad_code_entered(password: String) -> void:
 		kalulu_button.hide()
 		await kalulu.play_kalulu_speech(wrong_password_speech)
 		keypad.clear()
+
+
+## Sends the device to install the pack `code` plays in, when it is not there yet.
+## True when it did, and this screen is on its way out.
+##
+## Every pack the students here need is checked on the way to this screen, so this is
+## a pack that could not be fetched then -- no connection, most likely -- or a
+## language the educator has just given the student on another device.
+func _fetch_missing_pack_for(code: int) -> bool:
+	if not UserDataManager.teacher_settings:
+		return false
+	var locale: String = UserDataManager.teacher_settings.get_student_locale(code)
+	if locale.is_empty() or UserDataManagerClass.is_pack_installed(locale):
+		return false
+	Log.info("LoginScreen: Student %d plays in %s, whose pack is not installed; fetching it" % [code, locale])
+	PackageDownloader.required_language = locale
+	keypad.clear()
+	await OpeningCurtain.close()
+	get_tree().change_scene_to_file(PACKAGE_LOADER_SCENE_PATH)
+	return true
 
 
 func _on_back_button_pressed() -> void:

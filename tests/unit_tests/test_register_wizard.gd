@@ -83,9 +83,10 @@ func test_a_device_count_adds_one_students_step_per_device() -> void:
 
 	wizard._on_step_completed(wizard.current_steps[3])
 
-	# language, type, method, devices, 3 x students, credentials, conditions, recap
-	assert_eq(wizard.current_steps.size(), 10,
-		"three devices should add three students steps plus the closing three")
+	# language, type, method, devices, 3 x students, credentials, password,
+	# conditions, recap
+	assert_eq(wizard.current_steps.size(), 11,
+		"three devices should add three students steps plus the closing four")
 	assert_eq(wizard.current_step, 4)
 
 
@@ -170,10 +171,10 @@ func test_the_devices_left_over_are_dropped_once_the_codes_run_out() -> void:
 	assert_true(second.codes_ran_out, "there is nothing left to give this device")
 	wizard._on_step_completed(second)
 
-	# language, type, method, devices, device 1, device 2, credentials, conditions,
-	# recap -- device 3 is gone, the closing steps are not.
-	assert_eq(wizard.current_steps.size(), 9, "the third device's step should be dropped")
-	for index: int in range(6, 9):
+	# language, type, method, devices, device 1, device 2, credentials, password,
+	# conditions, recap -- device 3 is gone, the closing steps are not.
+	assert_eq(wizard.current_steps.size(), 10, "the third device's step should be dropped")
+	for index: int in range(6, 10):
 		assert_false(wizard.current_steps[index] is StudentsCountStep,
 			"the steps that close the flow must survive the drop")
 	assert_eq(wizard.current_steps[6].step_name, "credentials")

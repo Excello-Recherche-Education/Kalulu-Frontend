@@ -49,7 +49,7 @@ validator = SubResource("Resource_n0ht0")
 [node name="ControlBinder" type="Control" parent="FormValidator/FormBinder/Control/Background/FormMargin/FormContainer/TypeContainer/VBoxContainer/TypeSelect" index="3" unique_id=1789211672]
 anchors_preset = 0
 script = ExtResource("5_w7o0m")
-property_name = "account_type"
+property_name = "account_kind"
 
 [node name="TypeSelectError" type="Label" parent="FormValidator/FormBinder/Control/Background/FormMargin/FormContainer/TypeContainer/VBoxContainer" index="1" unique_id=1647918468]
 visible = false

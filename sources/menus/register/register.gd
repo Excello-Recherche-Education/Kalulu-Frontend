@@ -92,8 +92,19 @@ var accepted_registration: TeacherSettings = null
 ]
 @onready var last_steps: Array[PackedScene] = [
 	preload("res://sources/menus/register/steps/credentials_step.tscn"),
+	preload("res://sources/menus/register/steps/password_step.tscn"),
 	preload("res://sources/menus/register/steps/general_conditions_step.tscn"),
 	preload("res://sources/menus/register/steps/recap_step.tscn")
+]
+## What a researcher is asked after the account type: the name and institution
+## educators will see, then what everyone gives -- identifier, password, conditions --
+## and last the researcher terms. No recap: there are no students and no codes.
+@onready var researcher_steps: Array[PackedScene] = [
+	preload("res://sources/menus/register/steps/researcher/identity_step.tscn"),
+	preload("res://sources/menus/register/steps/credentials_step.tscn"),
+	preload("res://sources/menus/register/steps/password_step.tscn"),
+	preload("res://sources/menus/register/steps/general_conditions_step.tscn"),
+	preload("res://sources/menus/register/steps/researcher/terms_step.tscn"),
 ]
 @onready var account_type_step: PackedScene = preload("res://sources/menus/register/steps/account_type_step.tscn")
 @onready var students_step: PackedScene = preload("res://sources/menus/register/steps/teacher/students_count_step.tscn")
@@ -123,14 +134,15 @@ func _ready() -> void:
 				# stale next_mode could do. The ordinary sign-up is the safe reading.
 				Log.error("Register: Asked to register a guest, but no guest is signed in")
 				mode = Mode.REGISTER
-				current_steps = [language_step.instantiate(), account_type_step.instantiate()]
+				current_steps = [language_step.instantiate(), _account_type_step(true)]
 			else:
 				# A copy, so backing out of the wizard leaves the guest untouched.
 				register_data = UserDataManager.teacher_settings.detached_copy()
 				register_data.language = UserDataManager.get_language()
-				current_steps = [account_type_step.instantiate()]
+				# A guest has students, and a researcher never does.
+				current_steps = [_account_type_step(false)]
 		_:
-			current_steps = [language_step.instantiate(), account_type_step.instantiate()]
+			current_steps = [language_step.instantiate(), _account_type_step(true)]
 	Log.info("Register: Initialized %s flow with %d steps" % [Mode.keys()[mode], current_steps.size()])
 	_go_to_step(current_step)
 	OpeningCurtain.open()
@@ -159,6 +171,13 @@ func _go_to_step(step_index: int) -> void:
 	Log.trace("Register: Entered step %s (%d/%d)" % [next_step.step_name, step_index + 1, current_steps.size()])
 
 	current_step = step_index
+
+
+## The account type question, offering a researcher's account or not.
+func _account_type_step(offer_researcher: bool) -> Step:
+	var step: Step = account_type_step.instantiate() as Step
+	step.set("offer_researcher", offer_researcher)
+	return step
 
 
 ## The steps of a guest's creation: how many students, then their codes.
@@ -194,9 +213,12 @@ func _on_step_completed(step: Step) -> void:
 			_remove_future_steps()
 			_append_guest_registration_steps()
 		"type":
-			# Adds teacher or parent steps
+			# Adds teacher, parent or researcher steps
 			_remove_future_steps()
-			if register_data.account_type == TeacherSettings.AccountType.TEACHER:
+			if register_data.is_researcher():
+				for scene: PackedScene in researcher_steps:
+					current_steps.append(scene.instantiate())
+			elif register_data.account_type == TeacherSettings.AccountType.TEACHER:
 				for scene: PackedScene in teacher_steps:
 					current_steps.append(scene.instantiate())
 			elif register_data.account_type == TeacherSettings.AccountType.PARENT:
@@ -239,6 +261,9 @@ func _on_step_completed(step: Step) -> void:
 				current_steps.append(scene.instantiate())
 		"language":
 			register_data.language = UserDataManager.get_language()
+		"researcher_terms":
+			# The version shown is the version accepted: the text is this app's own.
+			register_data.researcher_terms_version = Research.TERMS_VERSION
 
 	# Both branches allocate codes through the same step script, so both can run
 	# the account dry. The notice carries the flow on once it is dismissed.
@@ -353,11 +378,11 @@ func _submit() -> void:
 		Log.info("Register: Account already created, retrying the move of the guest's data")
 		await _finish_guest_registration()
 		return
-	Log.info("Register: Submitting registration for %s" % str(register_data.email))
+	Log.info("Register: Submitting registration for %s" % Log.mask_identifier(register_data.identifier()))
 	if mode == Mode.REGISTER_GUEST:
 		# Before the request, not after: its answer can be lost once the server has
 		# created the account, and this note is what lets the account claim the guest.
-		UserDataManager.note_guest_registration(register_data.email)
+		UserDataManager.note_guest_registration(register_data.identifier())
 	var res: Dictionary = await ServerManager.register(register_data.to_dict())
 	if res.code == ADDRESS_TAKEN_CODE and mode == Mode.REGISTER_GUEST \
 			and await _claim_existing_registration():
@@ -365,14 +390,28 @@ func _submit() -> void:
 	if res.code != 200:
 		Log.warn("Register: Registration failed with code %d" % res.code)
 		var from_the_server: String = ""
-		if res.has("body") and (res.body as Dictionary).has("message"):
-			from_the_server = str(res.body.message)
+		var body: Dictionary = res.body as Dictionary if res.get("body") is Dictionary else {}
+		if body.has("message"):
+			from_the_server = str(body.message)
+		var refusal: String = Research.registration_refusal(body) if register_data.is_researcher() else ""
+		if not refusal.is_empty():
+			from_the_server = tr(refusal).format({"minutes": ServerManagerClass.minutes_to_wait(body)})
 		await _show_failure(res.code as int, from_the_server)
 		return
 
 	Log.info("Register: Registration request successful, saving data")
 	register_data.last_modified = res.body.last_modified
-	register_data.token = res.body.token
+	# The access token with its expiry and the refresh token, from a server with them.
+	register_data.take_tokens(res.body as Dictionary)
+	# The account's folder is named after its ID, which the answer gives in its token.
+	register_data.account_id = UserDataManagerClass.account_id_of(res.body as Dictionary)
+	# As the server normalised them.
+	if res.body.get("email") is String:
+		register_data.email = res.body.email
+	if res.body.get("phone") is String:
+		register_data.phone = res.body.phone
+	# The role as the server recorded it, with a researcher's name, institution and terms.
+	register_data.update_role_from_dict(res.body as Dictionary)
 	if mode == Mode.REGISTER_GUEST:
 		# Frozen as the server accepted it, so a retry cannot be steered by an answer
 		# changed afterwards: the account exists under this address, with these codes.
@@ -380,6 +419,11 @@ func _submit() -> void:
 		await _finish_guest_registration()
 		return
 	if UserDataManager.register(register_data):
+		if register_data.is_researcher():
+			# No students, no codes to keep, no pack to install: the research home.
+			Log.info("Register: Researcher account stored locally, moving to the research home")
+			get_tree().change_scene_to_file(Research.HOME_SCENE_PATH)
+			return
 		Log.info("Register: Registration stored locally, moving to package downloader")
 		get_tree().change_scene_to_file(NEXT_SCENE_PATH)
 	else:
@@ -393,10 +437,11 @@ func _submit() -> void:
 ## else's account, and the ordinary "already used" failure is shown.
 func _claim_existing_registration() -> bool:
 	if not UserDataManager.is_guest() \
-			or UserDataManager.teacher_settings.registering_as != register_data.email:
+			or UserDataManager.teacher_settings.registering_as != register_data.identifier():
 		return false
-	Log.info("Register: %s is taken; checking whether it is this guest's own account" % register_data.email)
-	var signed_in: Dictionary = await ServerManager.login(register_data.email, register_data.password)
+	Log.info("Register: %s is taken; checking whether it is this guest's own account" % Log.mask_identifier(register_data.identifier()))
+	var signed_in: Dictionary = await ServerManager.login(register_data.identifier(), register_data.password,
+			register_data.phone_region)
 	if signed_in.code != 200 or not signed_in.body is Dictionary:
 		return false
 	if not UserDataManager.adopt_guest_for(signed_in.body as Dictionary):
