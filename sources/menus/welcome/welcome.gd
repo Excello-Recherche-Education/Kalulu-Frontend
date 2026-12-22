@@ -101,6 +101,8 @@ var leaving: bool = false
 @onready var proxy_panel: ProxySettings = %ProxyPanel
 @onready var guest_button: Button = %GuestButton
 @onready var guest_popup: ConfirmPopup = %GuestPopup
+## The reset by code, for an account that signs in by phone.
+@onready var phone_reset_panel: PhoneResetPanel = %PhoneResetPanel
 
 
 func _ready() -> void:
@@ -123,6 +125,8 @@ func _ready() -> void:
 	proxy_panel.proxy_changed.connect(_on_proxy_changed)
 	guest_button.pressed.connect(_on_guest_pressed)
 	guest_popup.accepted.connect(_on_guest_popup_accepted)
+	phone_reset_panel.cancelled.connect(_close_phone_reset)
+	phone_reset_panel.password_changed.connect(_on_phone_password_changed)
 
 	_new_adult_challenge()
 	_show_tab(LOGIN_TAB)
@@ -247,10 +251,9 @@ func _show_login_error(translation_key: String) -> void:
 	# one failure a reset can fix: a network drop or a server error are not helped by
 	# resetting, and the network cases could not send the mail anyway. The server
 	# answers a wrong password and an unknown account alike, so both get it -- and
-	# the reset answers the same whether the account exists or not. By email only
-	# for now: a phone account resets with a code, which has its own screen.
-	reset_password_button.visible = translation_key in ["LOGIN_WRONG_PASSWORD", "LOGIN_INVALID_CREDENTIALS"] \
-			and "@" in identifier_field.text
+	# the reset answers the same whether the account exists or not: a link by email,
+	# a code for a phone number.
+	reset_password_button.visible = translation_key in ["LOGIN_WRONG_PASSWORD", "LOGIN_INVALID_CREDENTIALS"]
 	reset_password_button.disabled = false
 	displayed_error_key = translation_key
 	copy_error_button.visible = offers_copy(translation_key,
@@ -414,6 +417,9 @@ func _on_reset_password_pressed() -> void:
 		return
 
 	var email: String = identifier_field.text.strip_edges()
+	if PhoneNumbers.looks_like_phone(email):
+		_open_phone_reset(email)
+		return
 	Log.info("Welcome: Password reset requested for %s" % Log.mask_email(email))
 	_set_request_in_flight(true)
 	reset_password_button.disabled = true
@@ -430,6 +436,36 @@ func _on_reset_password_pressed() -> void:
 	# The button stays disabled: the mail has been sent, and asking again would
 	# only send another. The switch does not: nothing is outstanding any more.
 	_set_request_in_flight(false)
+
+
+## Puts the reset by code in place of the login form, for `phone`.
+func _open_phone_reset(phone: String) -> void:
+	Log.info("Welcome: Password reset by code requested for %s" % Log.mask_phone(phone))
+	_hide_login_error()
+	login_panel.hide()
+	next_button.hide()
+	guest_button.hide()
+	toggle.disabled = true
+	# The panel has its own buttons: the column gets the strip Next stood in.
+	footer_room.add_theme_constant_override("margin_bottom", 0)
+	phone_reset_panel.open_for(phone, login_region())
+
+
+func _close_phone_reset() -> void:
+	phone_reset_panel.hide()
+	toggle.disabled = false
+	_show_tab(LOGIN_TAB)
+
+
+## Every device of the account was signed out with the change, this one included:
+## signing in with the new password is what is left to do.
+func _on_phone_password_changed() -> void:
+	Log.info("Welcome: Password changed with a code")
+	_close_phone_reset()
+	password_field.text = ""
+	login_error.text = "PASSWORD_CHANGED_SIGN_IN"
+	login_error.show()
+	displayed_error_key = "PASSWORD_CHANGED_SIGN_IN"
 
 
 # --- Guest -------------------------------------------------------------------

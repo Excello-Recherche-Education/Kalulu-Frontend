@@ -112,7 +112,8 @@ const HTTP_RESULT_NAMES: Dictionary[int, String] = {
 ## which registering a guest uses to claim an account it created on an attempt whose
 ## answer was lost. Every other route acts on an account the server has never heard
 ## of for a guest.
-const GUEST_ROUTES: PackedStringArray = ["language", "checkemail", "check_identifier", "register", "login"]
+const GUEST_ROUTES: PackedStringArray = ["language", "checkemail", "check_identifier", "register", "login",
+		"forgot", "attestation_challenge", "request_reset_code", "reset_with_code"]
 ## What a refused guest request answers, in place of the server's 401. Not 401: a
 ## caller reading that as "the account is gone" would sign the guest out.
 const GUEST_REFUSED_CODE: int = 403
@@ -489,6 +490,39 @@ func login(identifier: String, password: String, region: String = "") -> Diction
 func reset_password(mail: String) -> Dictionary:
 	Log.info("ServerManager: Password reset requested for %s" % Log.mask_email(mail))
 	await _post_json_request("forgot", {"email": mail})
+	return _response()
+
+
+## A challenge to bind a platform attestation to, valid a few minutes.
+func attestation_challenge() -> Dictionary:
+	await _get_request("attestation_challenge", {})
+	return _response()
+
+
+## Asks for a 6-digit code to reset the password of the account with this phone
+## number, by `channel` ("whatsapp" or "sms"). The answer is the same whether the
+## number has an account or not. `attestation` is the platform proof, {} for none.
+func request_reset_code(phone: String, region: String, channel: String, attestation: Dictionary = {}) -> Dictionary:
+	loading_rect.show()
+	Log.info("ServerManager: Reset code requested by %s for %s" % [channel, Log.mask_phone(phone)])
+	var data: Dictionary = {"phone": phone, "channel": channel}
+	if not region.is_empty():
+		data["region"] = region
+	if not attestation.is_empty():
+		data["attestation"] = attestation
+	await _post_json_request("request_reset_code", data)
+	return _response()
+
+
+## Sets a new password with the code received; every token of the account is
+## revoked, on every device, when it works.
+func reset_with_code(phone: String, region: String, reset_code: String, new_password: String) -> Dictionary:
+	loading_rect.show()
+	Log.info("ServerManager: Password reset with a code for %s" % Log.mask_phone(phone))
+	var data: Dictionary = {"phone": phone, "code": reset_code, "new_password": new_password}
+	if not region.is_empty():
+		data["region"] = region
+	await _post_json_request("reset_with_code", data)
 	return _response()
 
 

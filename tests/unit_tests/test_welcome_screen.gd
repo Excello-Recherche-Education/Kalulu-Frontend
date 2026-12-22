@@ -154,7 +154,40 @@ func test_wrong_credentials_offer_a_reset_by_email() -> void:
 	assert_true(welcome.reset_password_button.visible)
 	welcome.identifier_field.text = "06 12 34 56 78"
 	welcome._show_login_error("LOGIN_INVALID_CREDENTIALS")
-	assert_false(welcome.reset_password_button.visible, "a phone account resets with a code, not a mail")
+	assert_true(welcome.reset_password_button.visible, "a phone account resets with a code")
+
+
+func test_a_phone_number_s_reset_opens_the_code_panel_in_place_of_the_form() -> void:
+	welcome.identifier_field.text = "06 12 34 56 78"
+	welcome._show_login_error("LOGIN_INVALID_CREDENTIALS")
+	welcome._on_reset_password_pressed()
+	assert_true(welcome.phone_reset_panel.visible)
+	assert_false(welcome.login_panel.visible)
+	assert_false(welcome.next_button.visible)
+	assert_eq(welcome.phone_reset_panel.phone, "06 12 34 56 78")
+	assert_eq(welcome.phone_reset_panel.stage, PhoneResetPanel.Stage.REQUEST)
+	welcome.phone_reset_panel.cancelled.emit()
+	assert_false(welcome.phone_reset_panel.visible)
+	assert_true(welcome.login_panel.visible, "back to the form, as it was")
+
+
+func test_a_changed_password_asks_for_a_sign_in_with_it() -> void:
+	welcome.identifier_field.text = "06 12 34 56 78"
+	welcome.password_field.text = "the-old-one"
+	welcome._on_reset_password_pressed()
+	welcome.phone_reset_panel.password_changed.emit()
+	assert_true(welcome.login_panel.visible)
+	assert_eq(welcome.password_field.text, "")
+	assert_eq(welcome.login_error.text, "PASSWORD_CHANGED_SIGN_IN")
+
+
+func test_a_session_ended_by_the_server_is_explained() -> void:
+	UserDataManager.session_lost = true
+	var screen: Welcome = (load(WELCOME_SCENE) as PackedScene).instantiate()
+	add_child_autofree(screen)
+	await get_tree().process_frame
+	assert_eq(screen.login_error.text, "DISCONNECTED_ERROR")
+	assert_false(UserDataManager.session_lost, "said once")
 
 
 func test_a_phone_number_without_its_plus_asks_for_a_country() -> void:
