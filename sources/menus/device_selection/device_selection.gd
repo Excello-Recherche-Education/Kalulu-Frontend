@@ -7,6 +7,9 @@ const LOGIN_SCENE_PATH: String = "res://sources/menus/login/login.tscn"
 
 
 func _ready() -> void:
+	# A researcher has no devices to choose from.
+	if Research.send_researcher_home(self):
+		return
 	_refresh()
 
 
