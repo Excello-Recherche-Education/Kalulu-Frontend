@@ -29,6 +29,9 @@ var region: String = ""
 var stage: Stage = Stage.REQUEST
 ## The channel the last code went by.
 var channel: String = WHATSAPP
+## The channels the server said it does not offer for this number's country
+## (CHANNEL_NOT_AVAILABLE): their buttons stay off until another number is typed.
+var unavailable_channels: PackedStringArray = []
 ## Seconds until another code may be asked for, counted down on screen.
 var resend_wait: float = 0.0
 ## True while a request is outstanding: ServerManager has one request in flight at
@@ -63,6 +66,9 @@ func open_for(p_phone: String, p_region: String) -> void:
 	phone = p_phone.strip_edges()
 	region = p_region
 	channel = WHATSAPP
+	unavailable_channels = []
+	send_button.disabled = false
+	sms_button.disabled = false
 	code_field.text = ""
 	new_password_field.text = ""
 	confirm_password_field.text = ""
@@ -89,8 +95,15 @@ func _on_send_pressed(by: String) -> void:
 
 
 func _on_resend_pressed() -> void:
-	# "Did not get it?": by SMS the second time, when the first one went by WhatsApp.
-	await request_code(SMS if channel == WHATSAPP else channel)
+	await request_code(resend_channel())
+
+
+## "Did not get it?": by SMS the second time, when the first one went by WhatsApp --
+## unless SMS is not offered for this country, when it goes the same way again.
+func resend_channel() -> String:
+	if channel == WHATSAPP and not unavailable_channels.has(SMS):
+		return SMS
+	return channel
 
 
 ## Asks for a code by `by`, with the platform's attestation where the build has one.
@@ -110,10 +123,14 @@ func request_code(by: String) -> void:
 		_start_resend_wait(float(body.get("retry_after", 60)))
 		_show_stage(Stage.CODE)
 		return
-	_show_error(message_for_request_failure(res.code as int, body))
+	_show_error(message_for_request_failure(res.code as int, body, by))
 	if str(body.get("error_code", "")) == "CHANNEL_NOT_AVAILABLE":
-		sms_button.disabled = true
-		resend_button.disabled = true
+		for refused: String in channels_not_offered(body, by):
+			if not unavailable_channels.has(refused):
+				unavailable_channels.append(refused)
+		send_button.disabled = unavailable_channels.has(WHATSAPP)
+		sms_button.disabled = unavailable_channels.has(SMS)
+		_refresh_resend_button()
 	if res.code == 429:
 		_start_resend_wait(float(body.get("retry_after", 60)))
 
@@ -138,9 +155,23 @@ func _attestation() -> Dictionary:
 	return {"platform": AppAttestation.platform(), "token": token, "challenge": challenge}
 
 
-## What the screen says when no code could be asked for. Never whether the number
-## has an account: none of these answers depends on it.
-static func message_for_request_failure(code: int, body: Dictionary) -> String:
+## The channels a CHANNEL_NOT_AVAILABLE answer rules out: every one missing from the
+## `channels` the server offers for the country, or the one asked for, `requested`,
+## from a server that does not list them.
+static func channels_not_offered(body: Dictionary, requested: String) -> PackedStringArray:
+	var offered: Variant = body.get("channels")
+	if not offered is Array:
+		return PackedStringArray([requested])
+	var refused: PackedStringArray = []
+	for known: String in [WHATSAPP, SMS]:
+		if not (offered as Array).has(known):
+			refused.append(known)
+	return refused
+
+
+## What the screen says when no code could be asked for by `requested`. Never whether
+## the number has an account: none of these answers depends on it.
+static func message_for_request_failure(code: int, body: Dictionary, requested: String = SMS) -> String:
 	match str(body.get("error_code", "")):
 		"RATE_LIMITED":
 			return TranslationServer.translate("RESET_CODE_RATE_LIMITED").format(
@@ -148,7 +179,10 @@ static func message_for_request_failure(code: int, body: Dictionary) -> String:
 		"TRY_LATER":
 			return "RESET_CODE_TRY_LATER"
 		"CHANNEL_NOT_AVAILABLE":
-			return "RESET_CODE_SMS_NOT_AVAILABLE"
+			var refused: PackedStringArray = channels_not_offered(body, requested)
+			if refused.has(WHATSAPP) and refused.has(SMS):
+				return "RESET_CODE_NO_CHANNEL"
+			return "RESET_CODE_WHATSAPP_NOT_AVAILABLE" if refused.has(WHATSAPP) else "RESET_CODE_SMS_NOT_AVAILABLE"
 		"ATTESTATION_FAILED":
 			return "RESET_CODE_TRY_AGAIN"
 		"INVALID_PHONE":
@@ -175,8 +209,9 @@ func _process(delta: float) -> void:
 
 func _refresh_resend_button() -> void:
 	var waiting: bool = resend_wait > 0.0
-	resend_button.disabled = waiting
-	resend_button.text = tr("RESEND_CODE_IN").format({"seconds": ceili(resend_wait)}) if waiting else tr("RESEND_CODE")
+	resend_button.disabled = waiting or unavailable_channels.has(resend_channel())
+	var again: String = "RESEND_CODE_WHATSAPP" if resend_channel() == WHATSAPP else "RESEND_CODE"
+	resend_button.text = tr("RESEND_CODE_IN").format({"seconds": ceili(resend_wait)}) if waiting else tr(again)
 
 
 func _on_change_pressed() -> void:

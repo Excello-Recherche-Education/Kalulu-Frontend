@@ -15,6 +15,9 @@ extends VBoxContainer
 
 ## The number of requests waiting for this account's answer, after each refresh.
 signal pending_count_changed(count: int)
+## A researcher's `withdrawals`, as /research_shares last gave them: the data to delete
+## from the exports already downloaded. Never emitted for an educator.
+signal withdrawals_received(withdrawals: Array)
 ## A research route answered TERMS_NOT_ACCEPTED: the researcher terms changed. Its
 ## body names the version in force.
 signal terms_required(body: Dictionary)
@@ -116,6 +119,8 @@ func refresh() -> void:
 		var pending: int = int(shares.get("pending_incoming_count", 0))
 		UserDataManager.set_research_pending_count(pending)
 		pending_count_changed.emit(pending)
+		if shares.get("withdrawals") is Array:
+			withdrawals_received.emit(shares.withdrawals as Array)
 	else:
 		var code: int = int(shares_answer.get("code", 0))
 		Log.info("ResearchSharingPanel: The shares could not be read (code %d)" % code)
@@ -157,11 +162,21 @@ func _fill(container: VBoxContainer, items: Array, make_row: Callable) -> void:
 ## What one side is shown of the other: the researcher's declared name and
 ## institution for an educator; for a researcher, the account type, the pseudonym
 ## the export names it by, its students' number and languages, and its message.
+##
+## A researcher who entered an educator's code learns nothing of that account until
+## the educator accepts: the server sends no `educator` while the request waits, nor
+## after a refusal, an expiry or a withdrawal. Such a request reads "An educator", with
+## what became of it under; nothing is kept from an earlier answer.
 func describe(share: Dictionary) -> PackedStringArray:
 	if share.get("researcher") is Dictionary:
 		var researcher: Dictionary = share.researcher
 		return PackedStringArray([str(researcher.get("display_name", "")), str(researcher.get("institution", ""))])
-	var educator: Dictionary = share.get("educator", {}) if share.get("educator") is Dictionary else {}
+	if not share.get("educator") is Dictionary:
+		var unknown: PackedStringArray = [tr("RESEARCH_EDUCATOR_UNKNOWN")]
+		if str(share.get("status", "")) == "pending":
+			unknown.append(tr("RESEARCH_EDUCATOR_HIDDEN_UNTIL_ACCEPTED"))
+		return unknown
+	var educator: Dictionary = share.educator
 	var kind: String = "RESEARCH_EDUCATOR_PARENT" if educator.get("account_type") == "parent" else "RESEARCH_EDUCATOR_TEACHER"
 	var languages: PackedStringArray = []
 	if educator.get("languages") is Array:
@@ -222,10 +237,16 @@ func past_status(share: Dictionary) -> String:
 			return tr("RESEARCH_PAST_REFUSED_BY_ME" if refused_by_me else "RESEARCH_PAST_REFUSED_BY_OTHER").format({"date": date})
 		"revoked":
 			if share.get("ended_by") == mine:
-				return tr("RESEARCH_PAST_ENDED_BY_ME").format({"date": date})
+				# Ended before anyone accepted it: a request taken back, not a share ended.
+				var never_accepted: bool = share.has("decided_at") and share.decided_at == null
+				return tr("RESEARCH_PAST_WITHDRAWN_BY_ME" if never_accepted else "RESEARCH_PAST_ENDED_BY_ME").format({"date": date})
 			return tr("RESEARCH_PAST_ENDED_BY_RESEARCHER" if mine == "educator" else "RESEARCH_PAST_ENDED_BY_EDUCATOR").format({"date": date})
 		"expired":
-			return tr("RESEARCH_PAST_EXPIRED").format({"date": Research.format_date(share.get("expires_at", share.get("ended_at")))})
+			# The server writes the day it expired the request in `decided_at`.
+			var expired_on: String = Research.format_date(share.get("decided_at"))
+			if expired_on.is_empty():
+				expired_on = Research.format_date(share.get("expires_at"))
+			return tr("RESEARCH_PAST_EXPIRED").format({"date": expired_on})
 	return ""
 
 

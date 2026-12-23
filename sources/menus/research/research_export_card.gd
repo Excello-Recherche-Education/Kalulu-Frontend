@@ -13,6 +13,9 @@ extends PanelContainer
 
 ## A research route answered TERMS_NOT_ACCEPTED: the researcher terms changed.
 signal terms_required(body: Dictionary)
+## The `withdrawals` a status answer carries: the data to delete from the exports
+## already downloaded, as in /research_shares.
+signal withdrawals_received(withdrawals: Array)
 
 ## How often the card asks about an export being built. The server builds most in
 ## seconds, and a year of a school's raw logs in minutes.
@@ -58,6 +61,8 @@ func _take_status(res: Dictionary) -> void:
 		return
 	if code == 200:
 		show_status(body)
+		if body.get("withdrawals") is Array:
+			withdrawals_received.emit(body.withdrawals as Array)
 		return
 	if code == 404 and str(body.get("error_code", "")) == "EXPORT_NOT_FOUND":
 		# None yet, or one the server no longer has: either way, nothing to download.

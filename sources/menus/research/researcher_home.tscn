@@ -15,6 +15,8 @@
 [ext_resource type="PackedScene" path="res://sources/menus/account/consent_overlay.tscn" id="13_consent"]
 [ext_resource type="PackedScene" path="res://sources/menus/account/data_export_card.tscn" id="14_data"]
 [ext_resource type="PackedScene" path="res://sources/menus/account/identifier_card.tscn" id="15_identifier"]
+[ext_resource type="PackedScene" path="res://sources/menus/research/researcher_profile_form.tscn" id="16_profile"]
+[ext_resource type="PackedScene" path="res://sources/menus/research/research_withdrawals_card.tscn" id="17_withdrawals"]
 
 [node name="ResearcherHome" type="Control"]
 layout_mode = 3
@@ -112,6 +114,30 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 40
 
+[node name="WithdrawalsBanner" type="PanelContainer" parent="Page/Scroll/Sections"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="Row" type="HBoxContainer" parent="Page/Scroll/Sections/WithdrawalsBanner"]
+layout_mode = 2
+theme_override_constants/separation = 32
+
+[node name="WithdrawalsBannerLabel" type="Label" parent="Page/Scroll/Sections/WithdrawalsBanner/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"CardBody"
+autowrap_mode = 3
+
+[node name="ShowWithdrawalsButton" type="Button" parent="Page/Scroll/Sections/WithdrawalsBanner/Row"]
+custom_minimum_size = Vector2(440, 120)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"PrimaryButton"
+text = "RESEARCH_WITHDRAWALS_SHOW"
+script = ExtResource("8_fitted")
+
 [node name="ProfileCard" type="PanelContainer" parent="Page/Scroll/Sections"]
 layout_mode = 2
 theme_type_variation = &"Card"
@@ -151,7 +177,15 @@ theme_type_variation = &"CardLabel"
 text = "RESEARCH_HOME_INFO"
 autowrap_mode = 3
 
+[node name="ProfileForm" parent="Page/Scroll/Sections/ProfileCard/Margin/Body" instance=ExtResource("16_profile")]
+unique_name_in_owner = true
+layout_mode = 2
+
 [node name="ExportCard" parent="Page/Scroll/Sections" instance=ExtResource("11_export")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="WithdrawalsCard" parent="Page/Scroll/Sections" instance=ExtResource("17_withdrawals")]
 unique_name_in_owner = true
 layout_mode = 2
 
@@ -319,3 +353,8 @@ content_text = "RESEARCHER_LOGOUT_EVERYWHERE_POPUP"
 [connection signal="accept_requested" from="Page/Scroll/Sections/LegalDocumentsCard" to="." method="_on_consent_review_requested"]
 [connection signal="closed" from="ConsentOverlay" to="." method="_on_consent_overlay_closed"]
 [connection signal="identifier_changed" from="Page/Scroll/Sections/IdentifierCard" to="." method="show_account"]
+[connection signal="withdrawals_received" from="Page/Scroll/Sections/SharingPanel" to="." method="_on_withdrawals_received"]
+[connection signal="withdrawals_received" from="Page/Scroll/Sections/ExportCard" to="." method="_on_withdrawals_received"]
+[connection signal="unseen_count_changed" from="Page/Scroll/Sections/WithdrawalsCard" to="." method="_on_withdrawals_unseen_count_changed"]
+[connection signal="pressed" from="Page/Scroll/Sections/WithdrawalsBanner/Row/ShowWithdrawalsButton" to="." method="_on_show_withdrawals_button_pressed"]
+[connection signal="profile_changed" from="Page/Scroll/Sections/ProfileCard/Margin/Body/ProfileForm" to="." method="show_account"]

@@ -6,9 +6,12 @@ extends Control
 ## device and no pack behind this one: it is the account's settings and its work in
 ## one page. It says who the account is -- the name and institution educators see --
 ## and carries what the account can do: change the interface language, sign out, sign
-## out everywhere, delete the account. And it is where the researcher works: "Request
-## my data" and the download link (ResearchExportCard), then their code, the field for
-## an educator's, the requests and the shares (ResearchSharingPanel).
+## out everywhere, delete the account; the name and institution can be corrected
+## there (ResearcherProfileForm). And it is where the researcher works: "Request my
+## data" and the download link (ResearchExportCard), "Data to delete" -- what educators
+## withdrew after it was downloaded (ResearchWithdrawalsCard), with a banner at the top
+## while some of it is new --, then their code, the field for an educator's, the
+## requests and the shares (ResearchSharingPanel).
 ## The researcher terms come first: while the researcher has not accepted the ones in
 ## force, nothing else can be done.
 
@@ -26,6 +29,14 @@ const SIGNED_OUT_SCENE_PATH: String = EntryFlow.WELCOME_SCENE_PATH
 @onready var institution_label: Label = %InstitutionLabel
 @onready var identifier_label: Label = %IdentifierLabel
 @onready var export_card: ResearchExportCard = %ExportCard
+## Corrects the name and institution educators see.
+@onready var profile_form: ResearcherProfileForm = %ProfileForm
+## What educators withdrew after it was downloaded, to delete from every copy.
+@onready var withdrawals_card: ResearchWithdrawalsCard = %WithdrawalsCard
+## At the top while some withdrawals are new: they are a duty, not a detail.
+@onready var withdrawals_banner: PanelContainer = %WithdrawalsBanner
+@onready var withdrawals_banner_label: Label = %WithdrawalsBannerLabel
+@onready var scroll: ScrollContainer = %Scroll
 ## The terms of use and privacy policy the account accepted, and the newer ones.
 @onready var legal_documents_card: LegalDocumentsCard = %LegalDocumentsCard
 ## What the account signs in with, and the form that changes it.
@@ -60,6 +71,10 @@ func _ready() -> void:
 	(ServerManager as ServerManagerClass).session_ended.connect(_on_session_ended)
 	terms_overlay.hide()
 	terms_error_label.hide()
+	var banner: StyleBoxFlat = MenuTheme.flat_stylebox(Design.WARNING, Design.CARD_RADIUS)
+	banner.set_content_margin_all(40)
+	withdrawals_banner.add_theme_stylebox_override("panel", banner)
+	withdrawals_banner_label.add_theme_color_override("font_color", Design.NAVY)
 	show_account()
 	OpeningCurtain.open()
 	_refresh.call_deferred()
@@ -107,6 +122,8 @@ func _refresh_account() -> void:
 		return
 	UserDataManager.teacher_settings.update_role_from_dict(res.body as Dictionary)
 	UserDataManager.teacher_settings.take_consents(res.body as Dictionary)
+	# The email and phone too: they can have been changed on another device.
+	UserDataManager.teacher_settings.refresh_identifiers(res.body as Dictionary)
 	UserDataManager.save_teacher_settings()
 	if not UserDataManager.is_researcher():
 		# The server says this is an educator's account after all.
@@ -115,6 +132,23 @@ func _refresh_account() -> void:
 		return
 	show_account()
 
+
+#region Data to delete
+
+func _on_withdrawals_received(withdrawals: Array) -> void:
+	withdrawals_card.show_withdrawals(withdrawals)
+
+
+## The banner says how many withdrawals are new, and hides when none is.
+func _on_withdrawals_unseen_count_changed(count: int) -> void:
+	withdrawals_banner.visible = count > 0
+	withdrawals_banner_label.text = tr("RESEARCH_WITHDRAWALS_BANNER").format({"count": count})
+
+
+func _on_show_withdrawals_button_pressed() -> void:
+	scroll.ensure_control_visible(withdrawals_card)
+
+#endregion
 
 #region Researcher terms
 

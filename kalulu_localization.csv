@@ -757,7 +757,7 @@ Un compte chercheur reçoit les données d'apprentissage des étudiants de Kalul
 
 [b]3. Sécurité.[/b] Conserver les fichiers téléchargés sur des appareils et des espaces protégés, accessibles aux seules personnes qui travaillent sur l'étude, et ne jamais transférer un lien de téléchargement.
 
-[b]4. Effacement.[/b] Supprimer les fichiers à la fin de l'étude, et dès qu'un enseignant ou un parent cesse de partager ses données avec vous.
+[b]4. Effacement.[/b] Supprimer les fichiers à la fin de l'étude, et dès qu'un enseignant ou un parent cesse de partager ses données avec vous. Les données retirées de la recherche après leur téléchargement sont listées dans « Données à supprimer », dans votre espace recherche : vous les supprimez sans tarder de toutes vos copies, fichiers, sauvegardes et analyses compris.
 
 [b]5. Responsabilité.[/b] Pour les données que vous téléchargez, vous êtes responsable de traitement au sens du RGPD.
 
@@ -771,7 +771,7 @@ Una cuenta de investigador recibe los datos de aprendizaje de los estudiantes de
 
 [b]3. Seguridad.[/b] Guardar los archivos descargados en dispositivos y espacios protegidos, accesibles solo para las personas que trabajan en el estudio, y no reenviar nunca un enlace de descarga.
 
-[b]4. Eliminación.[/b] Borrar los archivos al final del estudio, y en cuanto un docente o una familia deje de compartir sus datos con usted.
+[b]4. Eliminación.[/b] Borrar los archivos al final del estudio, y en cuanto un docente o una familia deje de compartir sus datos con usted. Los datos retirados de la investigación después de su descarga aparecen en «Datos que debe eliminar», en su espacio de investigación: usted los elimina sin demora de todas sus copias, incluidos archivos, copias de seguridad y análisis.
 
 [b]5. Responsabilidad.[/b] Para los datos que descarga, usted es responsable del tratamiento en el sentido del RGPD.
 
@@ -785,7 +785,7 @@ Uma conta de pesquisador recebe os dados de aprendizagem dos estudantes do Kalul
 
 [b]3. Segurança.[/b] Guardar os arquivos baixados em dispositivos e espaços protegidos, acessíveis apenas às pessoas que trabalham no estudo, e nunca encaminhar um link de download.
 
-[b]4. Exclusão.[/b] Apagar os arquivos ao final do estudo, e assim que um professor ou os pais deixarem de compartilhar seus dados com você.
+[b]4. Exclusão.[/b] Apagar os arquivos ao final do estudo, e assim que um professor ou os pais deixarem de compartilhar seus dados com você. Os dados retirados da pesquisa depois de baixados aparecem em «Dados a excluir», na sua área de pesquisa: você os exclui sem demora de todas as suas cópias, inclusive arquivos, backups e análises.
 
 [b]5. Responsabilidade.[/b] Pelos dados que você baixa, você é o controlador no sentido do RGPD.
 
@@ -799,7 +799,7 @@ Un account ricercatore riceve i dati di apprendimento degli studenti di Kalulu s
 
 [b]3. Sicurezza.[/b] Conservare i file scaricati su dispositivi e spazi protetti, accessibili solo alle persone che lavorano allo studio, e non inoltrare mai un link di download.
 
-[b]4. Cancellazione.[/b] Eliminare i file alla fine dello studio, e non appena un insegnante o un genitore smette di condividere i suoi dati con te.
+[b]4. Cancellazione.[/b] Eliminare i file alla fine dello studio, e non appena un insegnante o un genitore smette di condividere i suoi dati con te. I dati ritirati dalla ricerca dopo essere stati scaricati compaiono in «Dati da eliminare», nella tua area ricerca: li elimini senza indugio da tutte le tue copie, compresi file, backup e analisi.
 
 [b]5. Responsabilità.[/b] Per i dati che scarichi, sei titolare del trattamento ai sensi del GDPR.
 
@@ -945,3 +945,31 @@ IDENTIFIER_WRONG_PASSWORD,Ce mot de passe n'est pas celui du compte. Rien n'a é
 IDENTIFIER_CHANGE_LIMIT,L'identifiant a été changé trop souvent aujourd'hui. Réessayez {wait}.,El identificador se cambió demasiadas veces hoy. Vuelva a intentarlo {wait}.,O identificador foi alterado vezes demais hoje. Tente novamente {wait}.,L'identificativo è stato cambiato troppe volte oggi. Riprova {wait}.
 IDENTIFIER_UPDATE_REQUIRED,Mettez Kalulu à jour pour changer votre identifiant.,Actualice Kalulu para cambiar su identificador.,Atualize o Kalulu para alterar seu identificador.,Aggiorna Kalulu per cambiare il tuo identificativo.
 IDENTIFIER_CHANGED,"C'est fait : connectez-vous désormais avec ce nouvel identifiant, sur tous vos appareils.",Listo: a partir de ahora inicie sesión con este nuevo identificador en todos sus dispositivos.,"Pronto: a partir de agora, entre com este novo identificador em todos os seus dispositivos.",Fatto: d'ora in poi accedi con questo nuovo identificativo su tutti i tuoi dispositivi.
+RESEARCH_EDUCATOR_UNKNOWN,"Un enseignant ou un parent","Un docente o una familia","Um professor ou os pais","Un insegnante o un genitore"
+RESEARCH_EDUCATOR_HIDDEN_UNTIL_ACCEPTED,"Rien n'est montré de ce compte tant que votre demande n'est pas acceptée.","No se muestra nada de esta cuenta mientras su solicitud no sea aceptada.","Nada desta conta é mostrado enquanto o seu pedido não for aceito.","Di questo account non viene mostrato nulla finché la tua richiesta non è accettata."
+RESEARCH_PAST_WITHDRAWN_BY_ME,"Vous avez retiré cette demande le {date}","Usted retiró esta solicitud el {date}","Você retirou este pedido em {date}","Hai ritirato questa richiesta il {date}"
+RESEARCH_WITHDRAWALS_TITLE,"Données à supprimer","Datos que debe eliminar","Dados a excluir","Dati da eliminare"
+RESEARCH_WITHDRAWALS_INFO,"Ces données ont été retirées de la recherche après que vous les avez téléchargées. Vos conditions vous obligent à les supprimer sans attendre de toutes vos copies : fichiers téléchargés, sauvegardes, tableaux et analyses qui en contiennent.","Estos datos fueron retirados de la investigación después de que usted los descargara. Sus condiciones le obligan a eliminarlos sin demora de todas sus copias: archivos descargados, copias de seguridad, tablas y análisis que los contengan.","Estes dados foram retirados da pesquisa depois que você os baixou. Os seus termos obrigam você a excluí-los sem demora de todas as suas cópias: arquivos baixados, backups, planilhas e análises que os contenham.","Questi dati sono stati ritirati dalla ricerca dopo che li hai scaricati. Le tue condizioni ti obbligano a eliminarli senza indugio da tutte le tue copie: file scaricati, backup, tabelle e analisi che li contengono."
+RESEARCH_WITHDRAWALS_NONE,"Rien à supprimer pour l'instant.","Nada que eliminar por ahora.","Nada a excluir por enquanto.","Niente da eliminare per ora."
+RESEARCH_WITHDRAWALS_MARK_READ,"Marquer comme lu","Marcar como leído","Marcar como lido","Segna come letto"
+RESEARCH_WITHDRAWALS_BANNER,"Nouvelles données à supprimer : {count}. Effacez-les de toutes vos copies.","Nuevos datos que eliminar: {count}. Bórrelos de todas sus copias.","Novos dados a excluir: {count}. Apague-os de todas as suas cópias.","Nuovi dati da eliminare: {count}. Cancellali da tutte le tue copie."
+RESEARCH_WITHDRAWALS_SHOW,"Voir","Ver","Ver","Vedi"
+RESEARCH_WITHDRAWAL_EDUCATOR,"Enseignant ou parent {ref}","Docente o familia {ref}","Professor ou pais {ref}","Insegnante o genitore {ref}"
+RESEARCH_WITHDRAWAL_STUDENT,"Étudiant {ref}","Estudiante {ref}","Estudante {ref}","Studente {ref}"
+RESEARCH_WITHDRAWAL_ALL_DATA,"Toutes les données de ce compte","Todos los datos de esta cuenta","Todos os dados desta conta","Tutti i dati di questo account"
+RESEARCH_WITHDRAWAL_SHARE_ENDED,"Partage terminé le {date}","Acceso compartido terminado el {date}","Compartilhamento encerrado em {date}","Condivisione terminata il {date}"
+RESEARCH_WITHDRAWAL_EXCLUDED,"Retiré de la recherche le {date}","Retirado de la investigación el {date}","Retirado da pesquisa em {date}","Ritirato dalla ricerca il {date}"
+RESEARCH_WITHDRAWAL_ERASED,"Données effacées le {date}","Datos borrados el {date}","Dados apagados em {date}","Dati cancellati il {date}"
+RESEARCH_WITHDRAWAL_OTHER,"Retiré le {date}","Retirado el {date}","Retirado em {date}","Ritirato il {date}"
+RESEARCH_WITHDRAWAL_NEW,"Nouveau","Nuevo","Novo","Nuovo"
+RESEARCHER_PROFILE_EDIT,"Modifier le nom ou l'établissement","Cambiar el nombre o la institución","Alterar o nome ou a instituição","Modifica il nome o l'istituto"
+RESEARCHER_PROFILE_EDIT_INFO,"C'est ce que voient les enseignants et les parents, sur vos demandes comme sur vos partages. Quelques modifications par jour au plus.","Es lo que ven los docentes y las familias, en sus solicitudes y en sus accesos compartidos. Como máximo, unos pocos cambios al día.","É o que os professores e os pais veem, nos seus pedidos e nos seus compartilhamentos. No máximo algumas alterações por dia.","È ciò che vedono insegnanti e genitori, nelle tue richieste come nelle tue condivisioni. Al massimo poche modifiche al giorno."
+RESEARCHER_PROFILE_SAVED,"Votre nom et votre établissement ont été mis à jour.","Su nombre y su institución se actualizaron.","O seu nome e a sua instituição foram atualizados.","Il tuo nome e il tuo istituto sono stati aggiornati."
+RESEARCHER_PROFILE_NOTHING_TO_CHANGE,"Rien à modifier.","Nada que cambiar.","Nada a alterar.","Niente da modificare."
+RESEARCHER_PROFILE_LIMIT,"Le nom et l'établissement ont été modifiés trop souvent aujourd'hui. Réessayez {wait}.","El nombre y la institución se cambiaron demasiadas veces hoy. Vuelva a intentarlo {wait}.","O nome e a instituição foram alterados vezes demais hoje. Tente novamente {wait}.","Il nome e l'istituto sono stati modificati troppe volte oggi. Riprova {wait}."
+REGISTER_RATE_LIMITED,"Trop de comptes ont été créés depuis ce réseau. Réessayez {wait}.","Se crearon demasiadas cuentas desde esta red. Vuelva a intentarlo {wait}.","Muitas contas foram criadas a partir desta rede. Tente novamente {wait}.","Da questa rete sono stati creati troppi account. Riprova {wait}."
+REGISTER_INVALID_ROLE,"Le serveur n'accepte pas ce type de compte. Mettez Kalulu à jour et réessayez.","El servidor no acepta este tipo de cuenta. Actualice Kalulu y vuelva a intentarlo.","O servidor não aceita este tipo de conta. Atualize o Kalulu e tente novamente.","Il server non accetta questo tipo di account. Aggiorna Kalulu e riprova."
+REGISTER_REFUSED,"Le compte n'a pas pu être créé. Vérifiez les informations saisies et réessayez.","No se pudo crear la cuenta. Revise los datos ingresados y vuelva a intentarlo.","Não foi possível criar a conta. Verifique as informações digitadas e tente novamente.","Non è stato possibile creare l'account. Controlla i dati inseriti e riprova."
+RESET_CODE_WHATSAPP_NOT_AVAILABLE,"WhatsApp n'est pas disponible pour ce pays : demandez le code par SMS.","WhatsApp no está disponible para este país: pida el código por SMS.","O WhatsApp não está disponível para este país: peça o código por SMS.","WhatsApp non è disponibile per questo paese: chiedi il codice via SMS."
+RESET_CODE_NO_CHANNEL,"Aucun code ne peut être envoyé vers ce pays pour le moment. Réessayez plus tard.","Por ahora no se puede enviar ningún código a este país. Vuelva a intentarlo más tarde.","No momento, nenhum código pode ser enviado para este país. Tente novamente mais tarde.","Al momento non è possibile inviare codici verso questo paese. Riprova più tardi."
+RESEND_CODE_WHATSAPP,"Code non reçu ? Le renvoyer par WhatsApp","¿No recibió el código? Reenviarlo por WhatsApp","Não recebeu o código? Reenviar por WhatsApp","Codice non ricevuto? Rinvialo via WhatsApp"

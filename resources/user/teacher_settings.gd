@@ -54,6 +54,10 @@ const AVAILABLE_CODES: Array[int] = [123, 124, 125, 126, 132, 134, 135, 136, 142
 ## (/research_shares): the badge on the settings button. Kept on disk so the badge
 ## shows on the next launch, before anything has been asked.
 @export var research_pending_count: int = 0
+## The newest withdrawal (`withdrawals` in /research_shares) this researcher marked as
+## read on this device: the ones after it are new. The server keeps no "seen" flag,
+## so this lives here and nowhere else. "" before any.
+@export var research_withdrawals_seen_at: String = ""
 ## The account's consent records as the server last gave them (`consents` in /login,
 ## /register, /get_user_data and /accept_terms): for the terms of use and the privacy
 ## policy, the version accepted and when, the version in force, whether it is up to
@@ -156,11 +160,7 @@ func update_from_dict(dict: Dictionary) -> void:
 		education_method = int(dict.education_method) as EducationMethod
 	update_role_from_dict(dict)
 	take_consents(dict)
-	# Either can be null now: an account has an email, a phone number, or both.
-	if dict.has("email"):
-		email = dict.email if dict.email is String else ""
-	if dict.has("phone"):
-		phone = dict.phone if dict.phone is String else ""
+	take_identifiers(dict)
 	if dict.has("ID") and (dict.ID is int or dict.ID is float) and int(dict.ID) > 0:
 		account_id = int(dict.ID)
 	if dict.has("token"):
@@ -227,6 +227,30 @@ func update_role_from_dict(dict: Dictionary) -> void:
 	for field: String in ["display_name", "institution", "researcher_terms_version", "researcher_terms_current"]:
 		if dict.get(field) is String:
 			set(field, dict[field])
+
+
+## Keeps the email and the phone number an answer gives (/login, /get_user_data, a
+## synchronization's `user`): they can have been changed on another device. Either can
+## be null, for an account without one; a field the answer does not carry is kept.
+## Returns whether anything changed.
+func take_identifiers(dict: Dictionary) -> bool:
+	var email_before: String = email
+	var phone_before: String = phone
+	if dict.has("email"):
+		email = dict.email if dict.email is String else ""
+	if dict.has("phone"):
+		phone = dict.phone if dict.phone is String else ""
+	return email != email_before or phone != phone_before
+
+
+## take_identifiers for an answer read while signed in (/get_user_data, a
+## synchronization), which is how a change made on another device arrives. Not for an
+## account a 3.x version saved and that has no ID yet: its folder is named after its
+## email (UserDataManager.folder_of), and following the address would lose it.
+func refresh_identifiers(dict: Dictionary) -> bool:
+	if account_id <= 0:
+		return false
+	return take_identifiers(dict)
 
 
 ## Keeps the `consents` block of a 4.0 answer. An answer without one -- a 3.x

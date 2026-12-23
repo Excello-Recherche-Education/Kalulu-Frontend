@@ -51,7 +51,11 @@ enum ConnectionFailure {
 ## believing it is still June.
 const CLOCK_SKEW_THRESHOLD_SECONDS: int = 86400
 const CONFIG_PATH: String = "user://environment.cfg"
-const INTERNET_CHECK_URL: String = "https://google.com"
+## A host that has nothing to do with Kalulu, asked only while diagnosing a request
+## that failed: whether anything at all answers is what tells a network that blocks
+## Kalulu from no network. Never asked otherwise -- every "can the app go online"
+## check asks Kalulu's own /health instead (check_internet_access).
+const THIRD_PARTY_PROBE_URL: String = "https://google.com"
 ## The status a proxy answers with when it is there and wants to be authenticated to.
 const PROXY_AUTH_REQUIRED_CODE: int = 407
 ## The route the diagnostic probes ask for: no parameters, no token, a fixed answer.
@@ -124,7 +128,7 @@ const RESEARCHER_ROUTES: PackedStringArray = ["health", "language", "checkemail"
 		"accept_researcher_terms", "accept_terms", "research_code", "regenerate_research_code", "research_share_request",
 		"research_shares", "answer_research_share", "end_research_share", "request_research_export",
 		"research_export_status", "research_export_download", "request_data_export", "data_export_status",
-		"change_identifier"]
+		"change_identifier", "set_researcher_profile", "consents"]
 ## What the server answers a route this account's role may not call, and what the app
 ## answers in its place for a researcher.
 const ROLE_FORBIDDEN_CODE: int = 403
@@ -201,6 +205,10 @@ var legacy_exchange_unavailable: bool = false
 ## What sends a /refresh when set: a stand-in a test puts there, since a refresh must
 ## never reach a real server from the tests. Unset, it is `_post_json_now`.
 var refresh_sender: Callable = Callable()
+## What answers a connectivity probe when set, given the URL and the headers: a
+## stand-in a test puts there, since no probe may reach a real host from the tests.
+## Unset, the probe node sends it.
+var probe_sender: Callable = Callable()
 
 @onready var internet_check: HTTPRequest = $InternetCheck
 @onready var http_request: HTTPRequest = $HTTPRequest
@@ -645,6 +653,16 @@ func change_identifier(data: Dictionary) -> Dictionary:
 	return _response()
 
 
+## Changes a researcher's declared name and institution, what educators see of them.
+## `fields` holds "display_name", "institution" or both; one left out is kept. The
+## answer gives both as the server stores them.
+func set_researcher_profile(fields: Dictionary) -> Dictionary:
+	loading_rect.show()
+	Log.info("ServerManager: Researcher profile change requested (%s)" % ", ".join(PackedStringArray(fields.keys())))
+	await _post_json_request("set_researcher_profile", fields)
+	return _response()
+
+
 #region Research sharing
 
 ## The account's 8-digit code, which the other side enters to send it a request; with
@@ -942,31 +960,53 @@ func _refused_for_researcher(uri: String) -> bool:
 	return true
 
 
-## Whether anything at all can be reached, on a host unrelated to Kalulu.
+## Whether the app can reach its server: Kalulu's own /health, which needs no token,
+## takes no parameters and answers a fixed string. Asked before a synchronization, a
+## pack download and the screens that need the server. Nothing goes to a third
+## party: the question is whether *Kalulu* answers, and asking another host told it
+## who opened the app, and when.
 ##
 ## The probe node carries a 15s timeout, where the request node has 30s. It needs one
 ## at all because 0 means never: a network that drops packets rather than refusing
 ## them would leave this awaiting forever, and the login screen with its button
-## disabled and no message. 15s rather than something snappier because the answer is
-## used to tell a teacher whether her internet works, and a slow network answering
-## late is not the same as no network -- a 5s limit was measured declaring a probe
-## dead that then completed on its own. A probe on an idle app answers in ~400ms, so
-## the limit only bites when something is genuinely struggling.
+## disabled and no message. 15s rather than something snappier because a slow network
+## answering late is not the same as no network -- a 5s limit was measured declaring
+## a probe dead that then completed on its own. A probe on an idle app answers in
+## ~400ms, so the limit only bites when something is genuinely struggling.
 func check_internet_access() -> bool:
+	return await _probe(health_url(), app_identity_headers())
+
+
+## The /health address of the server this app talks to.
+func health_url() -> String:
+	return environment_url + HEALTH_ROUTE
+
+
+## Whether anything at all can be reached, on a host unrelated to Kalulu. Only the
+## diagnosis of a failed request asks it (gather_evidence): Kalulu's own host is the
+## one that failed, so it cannot say whether the rest of the internet answers.
+func check_third_party_access() -> bool:
+	return await _probe(THIRD_PARTY_PROBE_URL, PackedStringArray())
+
+
+## Sends one probe to `url` on the shared probe node; true on a 200.
+func _probe(url: String, headers: PackedStringArray) -> bool:
 	# Two callers asking at once want the same answer, so the second waits for the
 	# probe already running rather than being refused and reading that as offline.
+	if probe_sender.is_valid():
+		return await probe_sender.call(url, headers)
 	if internet_check_running:
-		Log.trace("ServerManager: An internet check is already running, waiting for its answer")
+		Log.trace("ServerManager: A connectivity check is already running, waiting for its answer")
 		return await internet_check_completed
-	Log.trace("ServerManager: Sending simple request to " + INTERNET_CHECK_URL + " to check if internet is available")
+	Log.trace("ServerManager: Sending a simple request to %s to check the connection" % url)
 	internet_check_running = true
-	var res: Error = internet_check.request(INTERNET_CHECK_URL)
+	var res: Error = internet_check.request(url, headers)
 	if res == OK:
 		return await internet_check_completed
 	internet_check_running = false
 	# No probe ran, so the code from the previous one must not be read as this one's.
 	last_internet_result_code = HTTPRequest.RESULT_REQUEST_FAILED
-	Log.warn("ServerManager: Could not start the internet check. Error: %s" % error_string(res))
+	Log.warn("ServerManager: Could not start the connectivity check. Error: %s" % error_string(res))
 	return false
 
 
@@ -1056,7 +1096,7 @@ func gather_evidence(http_code: int = 0,
 	# Either the name did not resolve, or nothing answered on it. Both leave the same
 	# question, and it is the one that separates a filter from an absent network:
 	# does anything on this device reach the internet at all.
-	evidence.probe_reached_internet = await check_internet_access()
+	evidence.probe_reached_internet = await check_third_party_access()
 	evidence.probe_result = last_internet_result_code
 	return evidence
 

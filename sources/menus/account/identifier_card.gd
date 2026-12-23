@@ -186,20 +186,14 @@ func _take_identifiers(body: Dictionary) -> void:
 ## What to say when the server did not change the identifier. Translated already,
 ## since some carry a number of minutes.
 static func refusal(code: int, body: Dictionary, kind: Kind) -> String:
+	var about_the_identifier: String = identifier_refusal(body, kind == Kind.PHONE)
+	if not about_the_identifier.is_empty():
+		return about_the_identifier
 	match str(body.get("error_code", "")):
 		"WRONG_PASSWORD":
 			return TranslationServer.translate("IDENTIFIER_WRONG_PASSWORD")
 		"MISSING_PASSWORD":
 			return TranslationServer.translate("IDENTIFIER_PASSWORD_REQUIRED")
-		"INVALID_EMAIL":
-			return TranslationServer.translate("EMAIL_INVALID")
-		"INVALID_PHONE":
-			return TranslationServer.translate("PHONE_NUMBER_INVALID")
-		"PHONE_NOT_MOBILE":
-			return TranslationServer.translate("PHONE_NOT_MOBILE")
-		"IDENTIFIER_TAKEN":
-			var phone: bool = str(body.get("field", "")) == "phone" if body.has("field") else kind == Kind.PHONE
-			return TranslationServer.translate("USED_PHONE_NUMBER" if phone else "USED_EMAIL_ADDRESS")
 		"TOO_MANY_ATTEMPTS":
 			return TranslationServer.translate("LOGIN_TOO_MANY_ATTEMPTS").format(
 					{"minutes": ServerManagerClass.minutes_to_wait(body)})
@@ -208,6 +202,24 @@ static func refusal(code: int, body: Dictionary, kind: Kind) -> String:
 		"APP_VERSION_REQUIRED":
 			return TranslationServer.translate("IDENTIFIER_UPDATE_REQUIRED")
 	return TranslationServer.translate(Research.failure_message(code, body))
+
+
+## What to say when the server refused an email or a phone number -- invalid, not a
+## mobile, or another account's, by the `field` it names (`phone_by_default` when it
+## names none) -- wherever one is typed: here, and at registration. Translated; ""
+## for a refusal about something else.
+static func identifier_refusal(body: Dictionary, phone_by_default: bool) -> String:
+	match str(body.get("error_code", "")):
+		"INVALID_EMAIL":
+			return TranslationServer.translate("EMAIL_INVALID")
+		"INVALID_PHONE":
+			return TranslationServer.translate("PHONE_NUMBER_INVALID")
+		"PHONE_NOT_MOBILE":
+			return TranslationServer.translate("PHONE_NOT_MOBILE")
+		"IDENTIFIER_TAKEN":
+			var phone: bool = str(body.get("field", "")) == "phone" if body.has("field") else phone_by_default
+			return TranslationServer.translate("USED_PHONE_NUMBER" if phone else "USED_EMAIL_ADDRESS")
+	return ""
 
 
 func _show_error(text: String) -> void:

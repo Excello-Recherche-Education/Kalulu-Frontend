@@ -389,10 +389,8 @@ func _submit() -> void:
 		return
 	if res.code != 200:
 		Log.warn("Register: Registration failed with code %d" % res.code)
-		var from_the_server: String = ""
 		var body: Dictionary = res.body as Dictionary if res.get("body") is Dictionary else {}
-		if body.has("message"):
-			from_the_server = str(body.message)
+		var from_the_server: String = ""
 		# Documents newer than this app's come first: no other answer can be acted on
 		# until the app is updated.
 		var refusal: String = LegalDocuments.registration_refusal(body)
@@ -400,6 +398,9 @@ func _submit() -> void:
 			refusal = Research.registration_refusal(body)
 		if not refusal.is_empty():
 			from_the_server = tr(refusal).format({"minutes": ServerManagerClass.minutes_to_wait(body)})
+		else:
+			from_the_server = registration_refusal(res.code as int, body, not register_data.phone.is_empty()
+					and register_data.email.is_empty())
 		await _show_failure(res.code as int, from_the_server)
 		return
 
@@ -536,6 +537,30 @@ static func is_reportable(code: int, slot: String = "") -> bool:
 		# reader's own, however much they look like network failures from here.
 		return ConnectionNotice.is_reportable(slot)
 	return code >= 500
+
+
+## What the card says when the server refused a registration for a reason any
+## account can meet: the email or the phone number (IdentifierCard's words, the same
+## wherever one is typed), too many registrations from this network, a role the server
+## does not know. `phone_by_default` says which identifier a 409 naming neither is
+## about. Translated. The server's own `message` only when nothing here applies, and
+## a general refusal when it gives none: the card is never left empty -- the 4.0
+## server words its refusals in `error`, which the card used to look past.
+static func registration_refusal(code: int, body: Dictionary, phone_by_default: bool) -> String:
+	var about_the_identifier: String = IdentifierCard.identifier_refusal(body, phone_by_default)
+	if not about_the_identifier.is_empty():
+		return about_the_identifier
+	match str(body.get("error_code", "")):
+		"RATE_LIMITED":
+			return TranslationServer.translate("REGISTER_RATE_LIMITED").format({"wait": Research.wait_text(body)})
+		"INVALID_ROLE":
+			return TranslationServer.translate("REGISTER_INVALID_ROLE")
+	if code == 429:
+		return TranslationServer.translate("REGISTER_RATE_LIMITED").format({"wait": Research.wait_text(body)})
+	# A 3.x server's words: English, but better than nothing.
+	if body.get("message") is String and not (body.message as String).is_empty():
+		return body.message
+	return TranslationServer.translate("REGISTER_REFUSED")
 
 
 ## Puts a failed request in front of the teacher, with something true on the card.

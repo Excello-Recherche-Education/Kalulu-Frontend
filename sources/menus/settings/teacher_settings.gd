@@ -238,6 +238,10 @@ func _refresh_consents() -> void:
 		Log.info("SettingsTeacherSettings: The account's consents could not be read (code %d)" % int(res.get("code", 0)))
 	else:
 		UserDataManager.teacher_settings.take_consents(res.body as Dictionary)
+		# The email and phone too: they can have been changed on another device.
+		if UserDataManager.teacher_settings.refresh_identifiers(res.body as Dictionary):
+			Log.info("SettingsTeacherSettings: The account's identifier changed on another device")
+			identifier_card.show_identifiers(UserDataManager.teacher_settings)
 		UserDataManager.save_teacher_settings()
 		_show_consents()
 	if ConsentOverlay.worth_offering():

@@ -34,6 +34,9 @@ const MAX_DIFFICULTY_GAMES: int = 20000
 const MAX_SPEECHES: int = 500
 ## How many times a synchronization refused as too large (413) is sent again, smaller.
 const TOO_LARGE_ATTEMPTS: int = 4
+## The fewest records of each kind a synchronization is cut down to by a 413 that
+## names no section. A batch this small is never what made a request too large.
+const MIN_RECORD_LIMIT: int = 10
 ## Speech names the server takes; others it would skip.
 const SPEECH_NAME_PATTERN: String = "^[A-Za-z0-9_.-]{1,64}$"
 
@@ -569,15 +572,42 @@ func _send_instructions(message_to_server: Dictionary, record_codes: Array[int] 
 			set_loading_bar_text("SYNCHRONIZATION_APPLY_LOCAL_INSTRUCTIONS")
 			var body: Variant = res_get_server_instructions.body
 			return body if body is Dictionary else {}
-		if int(res_get_server_instructions.code) == 413 and _lower_record_limit(res_get_server_instructions.body):
-			Log.warn("UserDatabaseSynchronizer: The server found the synchronization too large; sending it again, smaller (attempt %d)" % (attempt + 2))
-			continue
+		if int(res_get_server_instructions.code) == 413:
+			if not names_a_section(res_get_server_instructions.body):
+				# Refused before the server read it -- the gateway's limit on a request's
+				# size -- so nothing says what to cut: every kind of record goes in
+				# smaller batches from the next synchronization on.
+				if halve_record_limits():
+					Log.info("UserDatabaseSynchronizer: The synchronization was too large for the gateway; the next one sends fewer records (%s)" % str(record_limits))
+				break
+			if _lower_record_limit(res_get_server_instructions.body):
+				Log.warn("UserDatabaseSynchronizer: The server found the synchronization too large; sending it again, smaller (attempt %d)" % (attempt + 2))
+				continue
 		break
 	_level_stamps.clear()
 	Log.trace("UserDatabaseSynchronizer: Cannot send instructions to server. Canceling synchronization.")
 	set_loading_bar_text("SYNCHRONIZATION_ERROR_NO_SERVER")
 	stop_sync()
 	return {}
+
+
+## Whether a 413's body names the section the server found too large: its own
+## SYNC_TOO_LARGE does, the gateway's limit on a request's size does not.
+static func names_a_section(body: Variant) -> bool:
+	return body is Dictionary and (body as Dictionary).get("section") is String \
+			and not ((body as Dictionary).section as String).is_empty()
+
+
+## Halves the limit of every kind of record, down to MIN_RECORD_LIMIT. Returns false
+## when every one is there already, so there is nothing smaller to send.
+func halve_record_limits() -> bool:
+	var lowered: bool = false
+	for section: String in record_limits.keys():
+		var halved: int = maxi(MIN_RECORD_LIMIT, floori(record_limits[section] / 2.0))
+		if halved < record_limits[section]:
+			record_limits[section] = halved
+			lowered = true
+	return lowered
 
 
 ## Lowers the limit of the record section a 413 (SYNC_TOO_LARGE) names, to the
@@ -699,6 +729,10 @@ func _apply_server_response(response_body: Dictionary) -> void:
 			Log.warn("UserDatabaseSynchronizer: While updating user, no last_modified found")
 		else:
 			UserDataManager.teacher_settings.last_modified = response_user.last_modified
+		# The identifiers too: another device can have changed them (/change_identifier
+		# moves last_modified, which is what brings this block).
+		if UserDataManager.teacher_settings.refresh_identifiers(response_user):
+			Log.info("UserDatabaseSynchronizer: The account's identifier changed on another device")
 	if response_body.has("students"):
 		Log.trace("UserDatabaseSynchronizer: Updating students")
 		var response_students: Dictionary = response_body.students
