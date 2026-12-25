@@ -1,0 +1,143 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://bvokgmkkp2acn" path="res://sources/menus/account/identifier_card.gd" id="1_card"]
+[ext_resource type="Script" uid="uid://butr2cginorsi" path="res://sources/ui/fitted_button.gd" id="2_fitted"]
+[ext_resource type="PackedScene" uid="uid://cv20up0meq087" path="res://sources/ui/segmented_toggle.tscn" id="3_toggle"]
+[ext_resource type="Script" uid="uid://d11s766w1iisy" path="res://sources/ui/phone_country_field.gd" id="4_country"]
+
+[node name="IdentifierCard" type="PanelContainer"]
+theme_type_variation = &"Card"
+script = ExtResource("1_card")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 2
+theme_override_constants/margin_left = 80
+theme_override_constants/margin_top = 42
+theme_override_constants/margin_right = 80
+theme_override_constants/margin_bottom = 42
+
+[node name="Body" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="IdentifierHeading" type="Label" parent="Margin/Body"]
+layout_mode = 2
+theme_type_variation = &"CardHeading"
+text = "IDENTIFIER_TITLE"
+autowrap_mode = 3
+
+[node name="CurrentEmailLabel" type="Label" parent="Margin/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CardBody"
+autowrap_mode = 3
+
+[node name="CurrentPhoneLabel" type="Label" parent="Margin/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CardBody"
+autowrap_mode = 3
+
+[node name="ChangeIdentifierButton" type="Button" parent="Margin/Body"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(820, 140)
+layout_mode = 2
+size_flags_horizontal = 0
+theme_type_variation = &"CardSecondaryButton"
+text = "IDENTIFIER_CHANGE"
+script = ExtResource("2_fitted")
+
+[node name="IdentifierResultLabel" type="Label" parent="Margin/Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"CardLabel"
+theme_override_colors/font_color = Color(0.505882, 0.164706, 0.501961, 1)
+autowrap_mode = 3
+
+[node name="IdentifierForm" type="VBoxContainer" parent="Margin/Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="IdentifierFormInfo" type="Label" parent="Margin/Body/IdentifierForm"]
+layout_mode = 2
+theme_type_variation = &"CardLabel"
+text = "IDENTIFIER_CHANGE_INFO"
+autowrap_mode = 3
+
+[node name="IdentifierKindToggle" parent="Margin/Body/IdentifierForm" instance=ExtResource("3_toggle")]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 0
+options = PackedStringArray("EMAIL_SHORT", "PHONE")
+
+[node name="IdentifierCountryField" type="OptionButton" parent="Margin/Body/IdentifierForm"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 140)
+layout_mode = 2
+theme_type_variation = &"DropdownSubtle"
+fit_to_longest_item = false
+script = ExtResource("4_country")
+
+[node name="NewIdentifierField" type="LineEdit" parent="Margin/Body/IdentifierForm"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 140)
+layout_mode = 2
+theme_type_variation = &"FieldSubtle"
+placeholder_text = "IDENTIFIER_NEW_EMAIL"
+virtual_keyboard_type = 5
+
+[node name="ConfirmIdentifierField" type="LineEdit" parent="Margin/Body/IdentifierForm"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 140)
+layout_mode = 2
+theme_type_variation = &"FieldSubtle"
+placeholder_text = "CONFIRM_EMAIL"
+virtual_keyboard_type = 5
+
+[node name="IdentifierPasswordField" type="LineEdit" parent="Margin/Body/IdentifierForm"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 140)
+layout_mode = 2
+theme_type_variation = &"FieldSubtle"
+placeholder_text = "IDENTIFIER_CURRENT_PASSWORD"
+secret = true
+virtual_keyboard_type = 6
+
+[node name="IdentifierErrorLabel" type="Label" parent="Margin/Body/IdentifierForm"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"ErrorLabel"
+autowrap_mode = 3
+
+[node name="Buttons" type="HBoxContainer" parent="Margin/Body/IdentifierForm"]
+layout_mode = 2
+theme_override_constants/separation = 40
+
+[node name="CancelIdentifierButton" type="Button" parent="Margin/Body/IdentifierForm/Buttons"]
+custom_minimum_size = Vector2(440, 140)
+layout_mode = 2
+theme_type_variation = &"CardSecondaryButton"
+text = "CANCEL"
+script = ExtResource("2_fitted")
+
+[node name="Spacer" type="Control" parent="Margin/Body/IdentifierForm/Buttons"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="SaveIdentifierButton" type="Button" parent="Margin/Body/IdentifierForm/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(440, 140)
+layout_mode = 2
+theme_type_variation = &"PrimaryButton"
+text = "SAVE"
+script = ExtResource("2_fitted")
+
+[connection signal="pressed" from="Margin/Body/ChangeIdentifierButton" to="." method="_on_change_identifier_button_pressed"]
+[connection signal="pressed" from="Margin/Body/IdentifierForm/Buttons/CancelIdentifierButton" to="." method="_on_cancel_identifier_button_pressed"]
+[connection signal="pressed" from="Margin/Body/IdentifierForm/Buttons/SaveIdentifierButton" to="." method="_on_save_identifier_button_pressed"]

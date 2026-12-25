@@ -2,15 +2,15 @@
 class_name DeviceSettings
 extends Resource
 
+## The device's own language: the interface before anyone signs in, and the pack
+## the welcome speech is played from. It has no say in which pack a child plays in
+## -- that is the child's own locale -- nor in where the saves go, which is per
+## student and per language. UserDataManager applies it, to the interface and to the
+## database; this resource has no side effects of its own.
 @export var language: String:
 	set(value):
 		Log.trace("DeviceSettings: set language from %s to %s" % [language, value])
 		language = value
-		if Database != null:
-			Database.language = value # Database language should be set by TeacherSettings, but this is useful when game starts to know which "welcome" audio speech to play.
-		else:
-			Log.warn("DeviceSettings: Database is null")
-		TranslationServer.set_locale(value)
 @export var teacher: String
 @export var device_id: int
 @export var language_versions: Dictionary = {} # locale: datetime
@@ -68,8 +68,10 @@ func init_os_language() -> void:
 		Log.warn("DeviceSettings: OS locale unsupported, fallback to %s" % language)
 
 
-func get_folder_path() -> String:
-	var file_path: String = "user://".path_join(teacher).path_join(str(device_id)).path_join(language)
+## Where this device keeps the saves of its students in `locale`: one folder per
+## language, each holding one folder per student code.
+func get_folder_path(locale: String) -> String:
+	var file_path: String = "user://".path_join(teacher).path_join(str(device_id)).path_join(locale)
 	Log.trace("DeviceSettings: resolved folder path %s" % file_path)
 	return file_path
 
