@@ -132,6 +132,63 @@ static func share_request_refusal(code: int, body: Dictionary) -> String:
 	return TranslationServer.translate(failure_message(code, body))
 
 
+## `person`, a researcher's declared `display_name` and `institution`, on one line:
+## "Dr Dupont (CNRS)".
+static func researcher_label(person: Dictionary) -> String:
+	var display_name: String = _text(person, "display_name")
+	var institution: String = _text(person, "institution")
+	return display_name if institution.is_empty() else "%s (%s)" % [display_name, institution]
+
+
+## What an educator is told when the researcher of `share` changed name or institution
+## since the request was made or accepted, from the `previous` values the server sends
+## with a live share; "" when nothing changed. Translated.
+static func rename_text(share: Dictionary) -> String:
+	if not share.get("researcher") is Dictionary or not (share.researcher as Dictionary).get("previous") is Dictionary:
+		return ""
+	var now: Dictionary = share.researcher
+	var before: Dictionary = now.previous
+	if researcher_label(before) == researcher_label(now):
+		return ""
+	var same_name: bool = _text(before, "display_name") == _text(now, "display_name")
+	if same_name and not _text(before, "institution").is_empty() and not _text(now, "institution").is_empty():
+		return TranslationServer.translate("RESEARCH_INSTITUTION_CHANGED").format({"name": _text(now, "display_name"),
+				"before": _text(before, "institution"), "after": _text(now, "institution")})
+	return TranslationServer.translate("RESEARCH_RESEARCHER_RENAMED").format(
+			{"before": researcher_label(before), "after": researcher_label(now)})
+
+
+## The changes of name in `body`, a /research_shares answer: by share, a fingerprint of
+## the values the researcher has now. A fingerprint, so that remembering what was seen
+## keeps no researcher's name on the device.
+static func renames(body: Dictionary) -> Dictionary[int, String]:
+	var found: Dictionary[int, String] = {}
+	for list_name: String in ["incoming", "outgoing", "active"]:
+		if not body.get(list_name) is Array:
+			continue
+		for share: Variant in body[list_name]:
+			if share is Dictionary and not rename_text(share as Dictionary).is_empty():
+				var now: Dictionary = share.researcher
+				found[int(share.get("share_id", 0))] = \
+						JSON.stringify([_text(now, "display_name"), _text(now, "institution")]).sha256_text()
+	return found
+
+
+## The changes of name in `body` that `seen`, an earlier renames(), does not hold: the
+## share IDs.
+static func unseen_renames(body: Dictionary, seen: Dictionary[int, String]) -> Array[int]:
+	var unseen: Array[int] = []
+	var found: Dictionary[int, String] = renames(body)
+	for share_id: int in found:
+		if seen.get(share_id, "") != found[share_id]:
+			unseen.append(share_id)
+	return unseen
+
+
+static func _text(person: Dictionary, field: String) -> String:
+	return person[field] if person.get(field) is String else ""
+
+
 ## Sends a researcher who reached a screen of the game -- the child's code, the
 ## devices, the educator's settings, the packs -- to the research home, and says so.
 ## False, and nothing done, for any other account.

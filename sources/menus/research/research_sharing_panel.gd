@@ -10,11 +10,12 @@ extends VBoxContainer
 ## institution; a researcher sees the account type, the number of students, their
 ## languages and the educator's message, never an email, a phone or a name.
 ##
+## When a researcher changed name or institution since the educator knew them, the row
+## says so for as long as the server does (`previous`), and as new the first time.
+##
 ## A teacher is reminded, here, that sharing students' data with researchers requires
 ## their parents' authorisation.
 
-## The number of requests waiting for this account's answer, after each refresh.
-signal pending_count_changed(count: int)
 ## A researcher's `withdrawals`, as /research_shares last gave them: the data to delete
 ## from the exports already downloaded. Never emitted for an educator.
 signal withdrawals_received(withdrawals: Array)
@@ -28,6 +29,8 @@ const ROW_BUTTON_SIZE: Vector2 = Vector2(440, 110)
 ## The largest the text on a row's button gets, so the buttons of a row read alike
 ## before the longer words shrink to fit.
 const ROW_BUTTON_FONT_SIZE: int = 46
+## Marks a row whose change of name is new, for first_new_rename_row().
+const NEW_RENAME_META: StringName = &"new_rename"
 
 ## The last /research_shares answer, as shown.
 var shares: Dictionary = {}
@@ -37,6 +40,9 @@ var own_code: String = ""
 var parental_authorisation_required: bool = false
 ## The share the confirmation on screen is about, -1 for none.
 var _share_to_end: int = -1
+## The shares whose researcher's change of name is new to the educator, by ID. They stay
+## new until the panel is left, although seen as soon as it shows them.
+var _new_renames: Array[int] = []
 ## True while a request this panel made is out: one at a time, like the server.
 var _busy: bool = false
 
@@ -75,6 +81,7 @@ func _ready() -> void:
 	code_field.text_submitted.connect(_on_code_submitted)
 	_word_for_the_role()
 	render()
+	visibility_changed.connect(_on_visibility_changed)
 
 
 ## Whether the account signed in is a researcher's.
@@ -116,9 +123,8 @@ func refresh() -> void:
 		shares = shares_answer.body
 		if shares.has("parental_authorisation_required"):
 			parental_authorisation_required = shares.parental_authorisation_required == true
-		var pending: int = int(shares.get("pending_incoming_count", 0))
-		UserDataManager.set_research_pending_count(pending)
-		pending_count_changed.emit(pending)
+		UserDataManager.take_research_shares(shares)
+		_take_renames()
 		if shares.get("withdrawals") is Array:
 			withdrawals_received.emit(shares.withdrawals as Array)
 	else:
@@ -142,6 +148,30 @@ func render() -> void:
 	active_empty_label.visible = active_list.get_child_count() == 0
 	_fill(past_list, _list("past"), _past_row)
 	past_section.visible = past_list.get_child_count() > 0
+
+
+## Picks out the changes of name to show as new, which are then seen: they are on
+## screen. Closed before the answer came, the panel showed nothing and marks nothing.
+func _take_renames() -> void:
+	if not is_visible_in_tree() or not UserDataManager.teacher_settings:
+		return
+	_new_renames.append_array(Research.unseen_renames(shares, UserDataManager.teacher_settings.research_renames_seen))
+	UserDataManager.mark_research_renames_seen(shares)
+
+
+## The first row that says a researcher's name changed since the last visit, null for
+## none. The lists are under the code and the field for one: the screen scrolls there.
+func first_new_rename_row() -> Control:
+	for list_container: VBoxContainer in [incoming_list, outgoing_list, active_list]:
+		for row: Node in list_container.get_children():
+			if row.has_meta(NEW_RENAME_META):
+				return row as Control
+	return null
+
+
+func _on_visibility_changed() -> void:
+	if not is_visible_in_tree():
+		_new_renames.clear()
 
 
 func _list(list_name: String) -> Array:
@@ -193,7 +223,7 @@ func describe(share: Dictionary) -> PackedStringArray:
 func _incoming_row(share: Dictionary) -> Control:
 	var status: String = tr("RESEARCH_RECEIVED_ON").format({"date": Research.format_date(share.get("created_at")),
 			"expires": Research.format_date(share.get("expires_at"))})
-	var row: Control = _row(describe(share), status)
+	var row: Control = _live_row(share, status)
 	_add_button(row, "RESEARCH_REFUSE", MenuTheme.VARIATION_CARD_SECONDARY_BUTTON, _answer.bind(int(share.get("share_id", 0)), false))
 	_add_button(row, "RESEARCH_ACCEPT", MenuTheme.VARIATION_PRIMARY_BUTTON, _answer.bind(int(share.get("share_id", 0)), true))
 	return row
@@ -202,7 +232,7 @@ func _incoming_row(share: Dictionary) -> Control:
 func _outgoing_row(share: Dictionary) -> Control:
 	var status: String = tr("RESEARCH_SENT_ON").format({"date": Research.format_date(share.get("created_at")),
 			"expires": Research.format_date(share.get("expires_at"))})
-	var row: Control = _row(describe(share), status)
+	var row: Control = _live_row(share, status)
 	_add_button(row, "RESEARCH_WITHDRAW", MenuTheme.VARIATION_CARD_SECONDARY_BUTTON, _end.bind(int(share.get("share_id", 0))))
 	return row
 
@@ -214,7 +244,7 @@ func _active_row(share: Dictionary) -> Control:
 		var downloaded: String = Research.format_date(share.get("last_downloaded_at"))
 		status += "\n" + (tr("RESEARCH_LAST_DOWNLOAD").format({"date": downloaded}) if not downloaded.is_empty()
 				else tr("RESEARCH_NEVER_DOWNLOADED"))
-	var row: Control = _row(describe(share), status)
+	var row: Control = _live_row(share, status)
 	var label: String = "RESEARCH_END_SHARE" if is_researcher() else "RESEARCH_REMOVE_ACCESS"
 	_add_button(row, label, MenuTheme.VARIATION_CARD_SECONDARY_BUTTON, _confirm_end.bind(share))
 	return row
@@ -250,10 +280,23 @@ func past_status(share: Dictionary) -> String:
 	return ""
 
 
+## The row of a request that waits or a share in force: as _row, and what the
+## researcher was called before, if that changed, highlighted while it is new.
+func _live_row(share: Dictionary, status: String) -> Control:
+	var rename: String = Research.rename_text(share)
+	var is_new: bool = not rename.is_empty() and int(share.get("share_id", 0)) in _new_renames
+	if is_new:
+		rename = tr("RESEARCH_WITHDRAWAL_NEW") + " · " + rename
+	var row: Control = _row(describe(share), status, rename, is_new)
+	if is_new:
+		row.set_meta(NEW_RENAME_META, true)
+	return row
+
+
 ## A row: who, on the left, with what became of it under; the buttons on the right.
-func _row(lines: PackedStringArray, status: String) -> Control:
+func _row(lines: PackedStringArray, status: String, rename: String = "", highlighted: bool = false) -> Control:
 	var panel: PanelContainer = PanelContainer.new()
-	var background: StyleBoxFlat = MenuTheme.flat_stylebox(Design.LAVENDER, Design.CARD_RADIUS)
+	var background: StyleBoxFlat = MenuTheme.flat_stylebox(Design.WARNING if highlighted else Design.LAVENDER, Design.CARD_RADIUS)
 	background.content_margin_left = 48
 	background.content_margin_right = 48
 	background.content_margin_top = 28
@@ -264,6 +307,7 @@ func _row(lines: PackedStringArray, status: String) -> Control:
 	row.add_theme_constant_override("separation", 32)
 	panel.add_child(row)
 	var text: VBoxContainer = VBoxContainer.new()
+	text.name = "Text"
 	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	text.add_theme_constant_override("separation", 6)
 	row.add_child(text)
@@ -271,6 +315,11 @@ func _row(lines: PackedStringArray, status: String) -> Control:
 		if lines[index].is_empty():
 			continue
 		text.add_child(_label(lines[index], MenuTheme.VARIATION_CARD_HEADING if index == 0 else MenuTheme.VARIATION_CARD_LABEL))
+	if not rename.is_empty():
+		var rename_line: Label = _label(rename, MenuTheme.VARIATION_CARD_LABEL)
+		rename_line.name = "RenameLine"
+		rename_line.add_theme_color_override("font_color", Design.NAVY)
+		text.add_child(rename_line)
 	if not status.is_empty():
 		var status_line: Label = _label(status, MenuTheme.VARIATION_CARD_LABEL)
 		status_line.add_theme_color_override("font_color", Design.PURPLE)

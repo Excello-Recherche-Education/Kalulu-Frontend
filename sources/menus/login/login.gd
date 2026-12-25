@@ -83,12 +83,12 @@ func _show_guest_reminder() -> void:
 
 
 ## Badges the settings button while research requests wait for the educator's
-## answer: they are answered in the settings, and this is where a teacher sees the
+## answer, or a researcher changed name: both are in the settings, and this is where a teacher sees the
 ## button. The count is the one the last synchronization or settings visit brought.
 func _show_research_requests() -> void:
 	var badge: CountBadge = CountBadge.attach_to(teacher_button)
-	badge.set_count(UserDataManager.get_research_pending_count())
-	UserDataManager.research_pending_count_changed.connect(badge.set_count)
+	badge.set_count(UserDataManager.get_research_badge_count())
+	UserDataManager.research_badge_count_changed.connect(badge.set_count)
 
 
 func _on_code_keypad_code_entered(password: String) -> void:

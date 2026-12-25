@@ -208,7 +208,7 @@ func test_the_badge_follows_the_requests_waiting() -> void:
 	watch_signals(UserDataManager)
 	await panel.refresh()
 	assert_eq(UserDataManager.get_research_pending_count(), 1)
-	assert_signal_emitted_with_parameters(UserDataManager, "research_pending_count_changed", [1])
+	assert_signal_emitted_with_parameters(UserDataManager, "research_badge_count_changed", [1])
 
 
 func test_entering_a_researcher_s_code_sends_a_request_with_the_message() -> void:
@@ -403,7 +403,7 @@ func test_the_settings_have_a_researchers_button_and_screen() -> void:
 		assert_not_null(screen.get_node_or_null(unique_name), unique_name)
 	assert_false((screen.get_node("%ResearchOverlay") as Control).visible, "closed at load")
 	for method: String in ["_on_research_button_pressed", "_on_research_close_button_pressed",
-			"_on_research_pending_count_changed", "report_research_sharing_failure"]:
+			"report_research_sharing_failure"]:
 		assert_true(screen.has_method(method), method)
 
 #endregion

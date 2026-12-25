@@ -37,7 +37,8 @@ var selected_device: int = -1
 ## Draws the code sheet, keeps a copy inside the app, and offers the teacher one
 ## of their own. Built in _ready and added as a child, which is where it renders.
 var code_sheet_saver: CodeSheetSaver
-## The number of research requests waiting for an answer, on the researchers button.
+## The research requests waiting for an answer and the researchers' changes of name not
+## seen yet, on the researchers button.
 var research_badge: CountBadge
 
 @onready var device_pills: HBoxContainer = %DevicePills
@@ -272,14 +273,14 @@ func _on_consent_overlay_closed(_accepted: bool) -> void:
 
 #region Researchers
 
-## Puts the number of research requests waiting for an answer on the researchers
+## Puts what waits for the educator (get_research_badge_count()) on the researchers
 ## button, and asks the server for it again: requests are fetched when the settings
 ## open and at each synchronization. A guest has no researcher to share with.
 func _show_research_requests() -> void:
 	research_button.visible = not UserDataManager.is_guest()
 	research_badge = CountBadge.attach_to(research_button)
-	research_badge.set_count(UserDataManager.get_research_pending_count())
-	UserDataManager.research_pending_count_changed.connect(research_badge.set_count)
+	research_badge.set_count(UserDataManager.get_research_badge_count())
+	UserDataManager.research_badge_count_changed.connect(research_badge.set_count)
 	if research_button.visible:
 		UserDataManager.refresh_research_requests.call_deferred()
 
@@ -287,14 +288,19 @@ func _show_research_requests() -> void:
 func _on_research_button_pressed() -> void:
 	research_overlay.show()
 	await research_sharing_panel.refresh()
+	if not is_inside_tree() or research_sharing_panel.first_new_rename_row() == null:
+		return
+	# What the badge counted is below the fold. The rows take their height over two
+	# frames, their text wrapping to the width of the first.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var row: Control = research_sharing_panel.first_new_rename_row()
+	if row and research_overlay.is_visible_in_tree():
+		(research_sharing_panel.get_parent() as ScrollContainer).ensure_control_visible(row)
 
 
 func _on_research_close_button_pressed() -> void:
 	research_overlay.hide()
-
-
-func _on_research_pending_count_changed(count: int) -> void:
-	research_badge.set_count(count)
 
 
 ## The student's research box could not be set: it is back where it was.

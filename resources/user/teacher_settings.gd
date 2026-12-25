@@ -54,6 +54,14 @@ const AVAILABLE_CODES: Array[int] = [123, 124, 125, 126, 132, 134, 135, 136, 142
 ## (/research_shares): the badge on the settings button. Kept on disk so the badge
 ## shows on the next launch, before anything has been asked.
 @export var research_pending_count: int = 0
+## The researchers' changes of name or institution (`previous` in /research_shares) this
+## educator has seen on this device, as Research.renames() gives them: by share, a
+## fingerprint of the values seen, so a second change is new again. The server keeps no
+## "seen" flag, so this lives here and nowhere else.
+@export var research_renames_seen: Dictionary[int, String] = {}
+## How many such changes are not seen yet: counted in the badge with the requests, and
+## kept on disk for the same reason.
+@export var research_renames_unseen_count: int = 0
 ## The newest withdrawal (`withdrawals` in /research_shares) this researcher marked as
 ## read on this device: the ones after it are new. The server keeps no "seen" flag,
 ## so this lives here and nowhere else. "" before any.

@@ -1,9 +1,9 @@
 class_name UserDataManagerClass
 extends Node
 
-## The number of research requests waiting for this account's answer has changed: the
+## What the research badge counts has changed (get_research_badge_count()): the
 ## badge on the settings button follows it.
-signal research_pending_count_changed(count: int)
+signal research_badge_count_changed(count: int)
 
 const MASTER_VOLUME_PROPERTY_NAME: String = "master_volume"
 const MUSIC_VOLUME_PROPERTY_NAME: String = "music_volume"
@@ -169,8 +169,8 @@ func upload_raw_logs() -> void:
 	raw_log_uploader.run_pass()
 
 
-## Asks the server how many research requests wait for this account's answer, and
-## keeps the count for the settings button's badge. Nothing for a guest, which no
+## Asks the server how many research requests wait for this account's answer, and which
+## researchers changed name, and keeps the counts for the settings button's badge. Nothing for a guest, which no
 ## server knows; nothing changes when the server cannot be reached.
 func refresh_research_requests() -> void:
 	if teacher_settings == null or is_guest() or teacher_settings.token.is_empty():
@@ -178,21 +178,50 @@ func refresh_research_requests() -> void:
 	var res: Dictionary = await Research.api().research_shares()
 	if teacher_settings == null or res.get("code", 0) != 200 or not res.get("body") is Dictionary:
 		return
-	set_research_pending_count(int((res.body as Dictionary).get("pending_incoming_count", 0)))
+	take_research_shares(res.body as Dictionary)
 
 
-## Keeps `count` as the number of research requests waiting for an answer, and says so.
-func set_research_pending_count(count: int) -> void:
-	if teacher_settings == null or teacher_settings.research_pending_count == count:
+## Keeps what `body`, a /research_shares answer, changes in the badge: the requests
+## waiting for an answer, and the researchers' changes of name not seen on this device.
+func take_research_shares(body: Dictionary) -> void:
+	if teacher_settings == null:
 		return
-	teacher_settings.research_pending_count = maxi(count, 0)
+	_keep_research_counts(int(body.get("pending_incoming_count", 0)),
+			Research.unseen_renames(body, teacher_settings.research_renames_seen).size())
+
+
+## The educator has seen every change of name in `body`, a /research_shares answer.
+## Only these are remembered: a change the server no longer sends is forgotten.
+func mark_research_renames_seen(body: Dictionary) -> void:
+	if teacher_settings == null:
+		return
+	var renames: Dictionary[int, String] = Research.renames(body)
+	if teacher_settings.research_renames_seen != renames:
+		teacher_settings.research_renames_seen = renames
+		save_teacher_settings()
+	_keep_research_counts(teacher_settings.research_pending_count, 0)
+
+
+func _keep_research_counts(pending: int, unseen_renames: int) -> void:
+	pending = maxi(pending, 0)
+	if teacher_settings.research_pending_count == pending \
+			and teacher_settings.research_renames_unseen_count == unseen_renames:
+		return
+	teacher_settings.research_pending_count = pending
+	teacher_settings.research_renames_unseen_count = unseen_renames
 	save_teacher_settings()
-	research_pending_count_changed.emit(teacher_settings.research_pending_count)
+	research_badge_count_changed.emit(get_research_badge_count())
 
 
 ## How many research requests wait for this account's answer, as the server last said.
 func get_research_pending_count() -> int:
 	return teacher_settings.research_pending_count if teacher_settings else 0
+
+
+## What the badge on the way to the research screen shows: the requests to answer, and
+## the researchers' changes of name not seen yet.
+func get_research_badge_count() -> int:
+	return get_research_pending_count() + (teacher_settings.research_renames_unseen_count if teacher_settings else 0)
 
 
 func start_synchronization_timer() -> void:

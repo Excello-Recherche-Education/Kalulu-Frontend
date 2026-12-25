@@ -610,7 +610,6 @@ filters = PackedStringArray("*.pdf")
 [connection signal="pressed" from="Page/ControlsRow/Actions/Dashboard" to="." method="_on_dashboard_button_pressed"]
 [connection signal="pressed" from="Page/ControlsRow/Actions/ResearchButton" to="." method="_on_research_button_pressed"]
 [connection signal="pressed" from="ResearchOverlay/Page/TitleRow/CloseButton" to="." method="_on_research_close_button_pressed"]
-[connection signal="pending_count_changed" from="ResearchOverlay/Page/Scroll/ResearchSharingPanel" to="." method="_on_research_pending_count_changed"]
 [connection signal="pressed" from="Page/ControlsRow/Actions/MenuButton" to="." method="_on_menu_button_pressed"]
 [connection signal="id_pressed" from="Page/ControlsRow/Actions/MenuButton/OverflowMenu" to="." method="_on_overflow_menu_id_pressed"]
 [connection signal="pressed" from="Page/Card/CardMargin/CardContent/CardActions/ExportCodesButton" to="." method="_on_export_codes_button_pressed"]
