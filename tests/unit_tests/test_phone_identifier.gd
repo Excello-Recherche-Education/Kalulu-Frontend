@@ -9,6 +9,7 @@ const CREDENTIALS_STEP: String = "res://sources/menus/register/steps/credentials
 class FakeApi:
 	extends RefCounted
 
+
 	func phone_accounts_open() -> bool:
 		return true
 
