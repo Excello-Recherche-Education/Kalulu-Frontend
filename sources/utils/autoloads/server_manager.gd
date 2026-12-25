@@ -982,6 +982,41 @@ func health_url() -> String:
 	return environment_url + HEALTH_ROUTE
 
 
+## Whether the server lets an account be made with a phone number, or take one:
+## `phone_accounts` in its /health answer. No answer, or one without it, is no.
+##
+## Asked on a node of its own, so the screen that asks neither waits for a request in
+## flight nor shows the loading screen, and the connectivity check keeps its result.
+func phone_accounts_open() -> bool:
+	var request: HTTPRequest = HTTPRequest.new()
+	request.timeout = UNSAFE_PROBE_TIMEOUT_SECONDS
+	apply_proxy_to(request)
+	add_child(request)
+	Log.trace("ServerManager: Asking whether phone accounts are open")
+	var started: Error = request.request(health_url(), app_identity_headers())
+	if started != OK:
+		Log.warn("ServerManager: Could not ask whether phone accounts are open. Error: %s" % error_string(started))
+		request.queue_free()
+		return false
+	var result: Array = await request.request_completed
+	request.queue_free()
+	var open: bool = says_phone_accounts_open(result[0] as int, result[1] as int,
+			(result[3] as PackedByteArray).get_string_from_utf8())
+	Log.info("ServerManager: Phone accounts are %s" % ("open" if open else "closed"))
+	return open
+
+
+## Reads that from the /health answer: only `true` opens them.
+static func says_phone_accounts_open(result_code: int, response_code: int, body: String) -> bool:
+	if result_code != HTTPRequest.RESULT_SUCCESS or response_code != 200:
+		return false
+	var json_body: JSON = JSON.new()
+	if json_body.parse(body) != OK or not json_body.data is Dictionary:
+		return false
+	var open: Variant = (json_body.data as Dictionary).get("phone_accounts")
+	return open is bool and open
+
+
 ## Whether anything at all can be reached, on a host unrelated to Kalulu. Only the
 ## diagnosis of a failed request asks it (gather_evidence): Kalulu's own host is the
 ## one that failed, so it cannot say whether the rest of the internet answers.

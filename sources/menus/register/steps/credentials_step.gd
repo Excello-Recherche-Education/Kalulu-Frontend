@@ -9,11 +9,19 @@ extends Step
 ## (/check_identifier): this step checks its shape, then shows the server's answer
 ## under the field. A phone number typed without its "+" is read in the country
 ## picked above it.
+##
+## A phone number is offered only while the server lets accounts be made with one
+## (/health): the step starts on the email alone and adds the choice when the answer
+## comes, without touching what is being typed.
 
 enum Kind {
 	EMAIL,
 	PHONE,
 }
+
+## Whether the server lets accounts be made with a phone number, as it last said. No
+## until it does.
+var _phone_open: bool = false
 
 @onready var kind_toggle: SegmentedToggle = %KindToggle
 @onready var country_field: PhoneCountryField = %CountryField
@@ -41,6 +49,20 @@ func on_enter() -> void:
 	identifier_confirm_field.text = identifier_field.text
 	if kind == Kind.PHONE:
 		country_field.select_region(settings.phone_region)
+	_offer_kinds()
+	_ask_whether_phone_is_open()
+
+
+func _ask_whether_phone_is_open() -> void:
+	_phone_open = await AccountApi.api().phone_accounts_open()
+	if is_inside_tree():
+		_offer_kinds()
+
+
+## Shows the choice between an email and a phone number, or the email alone. A phone
+## number already chosen keeps the choice on screen, so it can be left.
+func _offer_kinds() -> void:
+	kind_toggle.visible = _phone_open or current_kind() == Kind.PHONE
 
 
 func current_kind() -> Kind:

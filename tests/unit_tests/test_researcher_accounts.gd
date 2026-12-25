@@ -30,6 +30,10 @@ class FakeApi:
 		return _answer("get_user_data")
 
 
+	func phone_accounts_open() -> bool:
+		return false
+
+
 	func accept_researcher_terms(version: String) -> Dictionary:
 		return _answer("accept_researcher_terms:" + version)
 

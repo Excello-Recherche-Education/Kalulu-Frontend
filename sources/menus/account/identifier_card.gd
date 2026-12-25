@@ -9,6 +9,10 @@ extends PanelContainer
 ## password is asked again, so whoever holds a signed-in device cannot take the
 ## account over. The server normalises the value and alone decides; the form checks
 ## its shape only. On success the account on this device takes the server's values.
+##
+## A phone number is offered only while the server lets accounts take one (/health):
+## until it says so, the card speaks of the email alone. The number an account already
+## has is always shown.
 
 ## The account's identifier changed, and this device has the new one.
 signal identifier_changed()
@@ -19,6 +23,9 @@ enum Kind {
 }
 
 var _busy: bool = false
+## Whether the server lets accounts take a phone number, as it last said. No until it
+## does.
+var _phone_open: bool = false
 ## The number as people write it, from the server's last answer, for the number it
 ## was given for.
 var _display_phone: String = ""
@@ -29,6 +36,7 @@ var _display_phone_of: String = ""
 @onready var change_button: Button = %ChangeIdentifierButton
 @onready var result_label: Label = %IdentifierResultLabel
 @onready var form: Control = %IdentifierForm
+@onready var form_info_label: Label = %IdentifierFormInfo
 @onready var kind_toggle: SegmentedToggle = %IdentifierKindToggle
 @onready var country_field: PhoneCountryField = %IdentifierCountryField
 @onready var new_field: LineEdit = %NewIdentifierField
@@ -44,6 +52,26 @@ func _ready() -> void:
 	result_label.hide()
 	error_label.hide()
 	show_identifiers(UserDataManager.teacher_settings)
+	visibility_changed.connect(_ask_whether_phone_is_open)
+	_ask_whether_phone_is_open()
+
+
+## Asked each time the page the card is on opens.
+func _ask_whether_phone_is_open() -> void:
+	if not is_visible_in_tree():
+		return
+	_phone_open = await AccountApi.api().phone_accounts_open()
+	if is_inside_tree():
+		show_identifiers(UserDataManager.teacher_settings)
+
+
+## Offers the choice between an email and a phone number, or speaks of the email alone.
+## Never changes the kind chosen: the answer can come while something is being typed,
+## and a phone number already chosen keeps the choice on screen, so it can be left.
+func _offer_kinds() -> void:
+	kind_toggle.visible = _phone_open or current_kind() == Kind.PHONE
+	change_button.text = "IDENTIFIER_CHANGE" if _phone_open else "IDENTIFIER_CHANGE_EMAIL"
+	form_info_label.text = "IDENTIFIER_CHANGE_INFO" if kind_toggle.visible else "IDENTIFIER_CHANGE_EMAIL_INFO"
 
 
 ## Writes what `settings` signs in with. `display_phone` is the number as people
@@ -61,6 +89,8 @@ func show_identifiers(settings: TeacherSettings, display_phone: String = "") -> 
 	phone_label.text = TranslationServer.translate("IDENTIFIER_NO_PHONE") if phone.is_empty() \
 			else TranslationServer.translate("IDENTIFIER_CURRENT_PHONE").format(
 					{"phone": display_phone if not display_phone.is_empty() else phone})
+	phone_label.visible = _phone_open or not phone.is_empty()
+	_offer_kinds()
 
 
 func current_kind() -> Kind:
@@ -72,9 +102,10 @@ func _on_change_identifier_button_pressed() -> void:
 	error_label.hide()
 	var settings: TeacherSettings = UserDataManager.teacher_settings
 	# The one the account signs in with by default: its email, unless it has none.
-	var kind: Kind = Kind.PHONE if settings and settings.email.is_empty() else Kind.EMAIL
+	var kind: Kind = Kind.PHONE if _phone_open and settings and settings.email.is_empty() else Kind.EMAIL
 	kind_toggle.set_selected_silently(kind)
 	_show_kind(kind)
+	_offer_kinds()
 	password_field.text = ""
 	change_button.hide()
 	form.show()
@@ -116,7 +147,7 @@ func form_problem() -> String:
 	var mode: IdentifierRule.Mode = IdentifierRule.Mode.PHONE if kind == Kind.PHONE else IdentifierRule.Mode.EMAIL
 	var typed: String = new_field.text.strip_edges()
 	if typed.is_empty():
-		return "IDENTIFIER_NEW_REQUIRED"
+		return "IDENTIFIER_NEW_REQUIRED" if kind_toggle.visible else "IDENTIFIER_NEW_EMAIL_REQUIRED"
 	if not IdentifierRule.is_well_formed(typed, mode):
 		return IdentifierRule.message_for(mode)
 	if not IdentifierRule.same_identifier(typed, confirm_field.text, mode):
@@ -205,7 +236,7 @@ static func refusal(code: int, body: Dictionary, kind: Kind) -> String:
 
 
 ## What to say when the server refused an email or a phone number -- invalid, not a
-## mobile, or another account's, by the `field` it names (`phone_by_default` when it
+## mobile, a phone number while accounts cannot have one, or another account's, by the `field` it names (`phone_by_default` when it
 ## names none) -- wherever one is typed: here, and at registration. Translated; ""
 ## for a refusal about something else.
 static func identifier_refusal(body: Dictionary, phone_by_default: bool) -> String:
@@ -216,6 +247,8 @@ static func identifier_refusal(body: Dictionary, phone_by_default: bool) -> Stri
 			return TranslationServer.translate("PHONE_NUMBER_INVALID")
 		"PHONE_NOT_MOBILE":
 			return TranslationServer.translate("PHONE_NOT_MOBILE")
+		"PHONE_ACCOUNTS_CLOSED":
+			return TranslationServer.translate("PHONE_ACCOUNTS_CLOSED")
 		"IDENTIFIER_TAKEN":
 			var phone: bool = str(body.get("field", "")) == "phone" if body.has("field") else phone_by_default
 			return TranslationServer.translate("USED_PHONE_NUMBER" if phone else "USED_EMAIL_ADDRESS")

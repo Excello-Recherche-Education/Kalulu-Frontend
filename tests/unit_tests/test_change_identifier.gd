@@ -21,6 +21,10 @@ class FakeApi:
 		return answer
 
 
+	func phone_accounts_open() -> bool:
+		return true
+
+
 var fake: FakeApi
 var _saved_teacher: String
 var _saved_settings: TeacherSettings

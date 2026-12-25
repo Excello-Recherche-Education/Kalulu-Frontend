@@ -5,6 +5,22 @@ extends GutTest
 const CREDENTIALS_STEP: String = "res://sources/menus/register/steps/credentials_step.tscn"
 
 
+## Phone accounts are open here; test_phone_accounts_switch.gd is about when they are not.
+class FakeApi:
+	extends RefCounted
+
+	func phone_accounts_open() -> bool:
+		return true
+
+
+func before_each() -> void:
+	AccountApi.override = FakeApi.new()
+
+
+func after_each() -> void:
+	AccountApi.override = null
+
+
 func test_a_number_is_plausible_by_its_shape_only() -> void:
 	for good: String in ["06 12 34 56 78", "+33 6 12 34 56 78", "+54 9 11 2345-6789", "(011) 4567.8901"]:
 		assert_true(PhoneNumbers.is_plausible(good), good)

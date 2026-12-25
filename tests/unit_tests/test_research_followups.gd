@@ -33,6 +33,10 @@ class FakeApi:
 		return _answer("get_user_data")
 
 
+	func phone_accounts_open() -> bool:
+		return false
+
+
 	func research_code() -> Dictionary:
 		return _answer("research_code")
 
