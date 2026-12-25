@@ -1,6 +1,7 @@
 # tools
 
-Offline tooling for the texture-memory work. None of it is part of the game;
+Offline tooling: the texture-memory work, and measuring the data students
+produce. None of it is part of the game;
 `export_presets.cfg` excludes this folder from builds.
 
 ## Regenerating the boss friends
@@ -66,3 +67,24 @@ A caution on what measuring tells you: a character that scales itself at random
 has no single drawn size. The jellyfish picks `SCALES[colour]` times up to 1.2, so
 auditing one instance can report 458 px for something that reaches 720. Derive the
 maximum from the code, and use the audit to confirm it.
+
+## Measuring the data a student produces
+
+`measure_log_volume.tscn` reports, per student folder of a user data folder, the
+size of what versions before the synchronized logs kept on the device only: the
+per-answer minigame logs (`logs/<minigame>.tres`, written by LessonLogger until it
+moved to JSON Lines in `raw_logs/`), and the boss sessions, difficulty and
+speeches heard. Sizes come as stored and gzip-compressed, and the logs also
+re-encoded as JSON Lines.
+
+```bash
+godot --headless --path . res://tools/measure_log_volume.tscn -- --root <user data folder> --sizes-only
+godot --headless --path . res://tools/measure_log_volume.tscn -- --synthetic <empty folder> --days 5 --lessons 1 --answers 8
+```
+
+It numbers accounts instead of printing their folder (named after the teacher's
+email), and never prints a folder name that is not a number or a locale.
+`--sizes-only` reads bytes and nothing else, for a folder holding real children's
+data; without it the files are parsed to count sessions and answers, which is
+what `--synthetic` is for. A log entry is keyed by a time of day only, so the
+dates reported are the files' modification times.

@@ -1,0 +1,86 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://dwvo7eable5l8" path="res://sources/menus/research/researcher_profile_form.gd" id="1_form"]
+[ext_resource type="Script" uid="uid://butr2cginorsi" path="res://sources/ui/fitted_button.gd" id="2_fitted"]
+
+[node name="ResearcherProfileForm" type="VBoxContainer"]
+theme_override_constants/separation = 16
+script = ExtResource("1_form")
+
+[node name="EditProfileButton" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(820, 140)
+layout_mode = 2
+size_flags_horizontal = 0
+theme_type_variation = &"CardSecondaryButton"
+text = "RESEARCHER_PROFILE_EDIT"
+script = ExtResource("2_fitted")
+
+[node name="ProfileResultLabel" type="Label" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"CardLabel"
+theme_override_colors/font_color = Color(0.505882, 0.164706, 0.501961, 1)
+autowrap_mode = 3
+
+[node name="ProfileForm" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="ProfileFormInfo" type="Label" parent="ProfileForm"]
+layout_mode = 2
+theme_type_variation = &"CardLabel"
+text = "RESEARCHER_PROFILE_EDIT_INFO"
+autowrap_mode = 3
+
+[node name="DisplayNameField" type="LineEdit" parent="ProfileForm"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 140)
+layout_mode = 2
+theme_type_variation = &"FieldSubtle"
+placeholder_text = "RESEARCHER_DISPLAY_NAME"
+
+[node name="InstitutionField" type="LineEdit" parent="ProfileForm"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 140)
+layout_mode = 2
+theme_type_variation = &"FieldSubtle"
+placeholder_text = "RESEARCHER_INSTITUTION"
+
+[node name="ProfileErrorLabel" type="Label" parent="ProfileForm"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"ErrorLabel"
+autowrap_mode = 3
+
+[node name="Buttons" type="HBoxContainer" parent="ProfileForm"]
+layout_mode = 2
+theme_override_constants/separation = 40
+
+[node name="CancelProfileButton" type="Button" parent="ProfileForm/Buttons"]
+custom_minimum_size = Vector2(440, 140)
+layout_mode = 2
+theme_type_variation = &"CardSecondaryButton"
+text = "CANCEL"
+script = ExtResource("2_fitted")
+
+[node name="Spacer" type="Control" parent="ProfileForm/Buttons"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="SaveProfileButton" type="Button" parent="ProfileForm/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(440, 140)
+layout_mode = 2
+theme_type_variation = &"PrimaryButton"
+text = "SAVE"
+script = ExtResource("2_fitted")
+
+[connection signal="pressed" from="EditProfileButton" to="." method="_on_edit_profile_button_pressed"]
+[connection signal="pressed" from="ProfileForm/Buttons/CancelProfileButton" to="." method="_on_cancel_profile_button_pressed"]
+[connection signal="pressed" from="ProfileForm/Buttons/SaveProfileButton" to="." method="_on_save_profile_button_pressed"]
