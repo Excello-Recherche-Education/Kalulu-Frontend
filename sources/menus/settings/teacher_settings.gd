@@ -87,6 +87,7 @@ var research_badge: CountBadge
 @onready var legal_documents_card: LegalDocumentsCard = %LegalDocumentsCard
 @onready var data_export_card: DataExportCard = %DataExportCard
 @onready var identifier_card: IdentifierCard = %IdentifierCard
+@onready var phone_confirmation_card: PhoneConfirmationCard = %PhoneConfirmationCard
 @onready var recovery_code_card: RecoveryCodeCard = %RecoveryCodeCard
 ## Says newer documents wait, until they are accepted.
 @onready var consent_banner: PanelContainer = %ConsentBanner
@@ -254,6 +255,7 @@ func _refresh_consents() -> void:
 func _open_account_page() -> void:
 	identifier_card.show_identifiers(UserDataManager.teacher_settings)
 	account_overlay.show()
+	await phone_confirmation_card.refresh()
 	await recovery_code_card.refresh()
 	await data_export_card.refresh()
 
@@ -261,6 +263,7 @@ func _open_account_page() -> void:
 func _on_account_close_button_pressed() -> void:
 	account_overlay.hide()
 	recovery_code_card.close()
+	phone_confirmation_card.close()
 	# Nothing is watched behind a closed page.
 	data_export_card.poll_timer.stop()
 

@@ -27,6 +27,7 @@
 [ext_resource type="PackedScene" path="res://sources/menus/account/data_export_card.tscn" id="27_data"]
 [ext_resource type="PackedScene" path="res://sources/menus/account/identifier_card.tscn" id="28_identifier"]
 [ext_resource type="PackedScene" path="res://sources/menus/account/recovery_code_card.tscn" id="40_recovery"]
+[ext_resource type="PackedScene" path="res://sources/menus/account/phone_confirmation_card.tscn" id="41_phone"]
 
 [node name="TeacherSettings" type="Control" unique_id=149147235]
 layout_mode = 3
@@ -522,6 +523,10 @@ theme_override_constants/separation = 40
 unique_name_in_owner = true
 layout_mode = 2
 
+[node name="PhoneConfirmationCard" parent="AccountOverlay/Page/Scroll/AccountSections" instance=ExtResource("41_phone")]
+unique_name_in_owner = true
+layout_mode = 2
+
 [node name="RecoveryCodeCard" parent="AccountOverlay/Page/Scroll/AccountSections" instance=ExtResource("40_recovery")]
 unique_name_in_owner = true
 layout_mode = 2
@@ -636,3 +641,4 @@ filters = PackedStringArray("*.pdf")
 [connection signal="pressed" from="AccountOverlay/Page/TitleRow/AccountCloseButton" to="." method="_on_account_close_button_pressed"]
 [connection signal="accept_requested" from="AccountOverlay/Page/Scroll/AccountSections/LegalDocumentsCard" to="." method="_on_consent_review_requested"]
 [connection signal="closed" from="ConsentOverlay" to="." method="_on_consent_overlay_closed"]
+[connection signal="identifier_changed" from="AccountOverlay/Page/Scroll/AccountSections/IdentifierCard" to="AccountOverlay/Page/Scroll/AccountSections/PhoneConfirmationCard" method="refresh"]

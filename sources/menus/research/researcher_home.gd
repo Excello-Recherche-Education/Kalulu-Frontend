@@ -41,6 +41,7 @@ const SIGNED_OUT_SCENE_PATH: String = EntryFlow.WELCOME_SCENE_PATH
 @onready var legal_documents_card: LegalDocumentsCard = %LegalDocumentsCard
 ## What the account signs in with, and the form that changes it.
 @onready var identifier_card: IdentifierCard = %IdentifierCard
+@onready var phone_confirmation_card: PhoneConfirmationCard = %PhoneConfirmationCard
 @onready var recovery_code_card: RecoveryCodeCard = %RecoveryCodeCard
 ## The researcher's own account data, apart from the research export above it.
 @onready var data_export_card: DataExportCard = %DataExportCard
@@ -88,6 +89,8 @@ func _refresh() -> void:
 		await sharing_panel.refresh()
 	if is_inside_tree() and UserDataManager.is_researcher():
 		await export_card.refresh()
+	if is_inside_tree() and UserDataManager.is_researcher():
+		await phone_confirmation_card.refresh()
 	if is_inside_tree() and UserDataManager.is_researcher():
 		await recovery_code_card.refresh()
 	if is_inside_tree() and UserDataManager.is_researcher():

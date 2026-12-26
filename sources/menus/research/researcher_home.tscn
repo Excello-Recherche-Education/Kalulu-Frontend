@@ -16,6 +16,7 @@
 [ext_resource type="PackedScene" path="res://sources/menus/account/data_export_card.tscn" id="14_data"]
 [ext_resource type="PackedScene" path="res://sources/menus/account/identifier_card.tscn" id="15_identifier"]
 [ext_resource type="PackedScene" path="res://sources/menus/account/recovery_code_card.tscn" id="40_recovery"]
+[ext_resource type="PackedScene" path="res://sources/menus/account/phone_confirmation_card.tscn" id="41_phone"]
 [ext_resource type="PackedScene" path="res://sources/menus/research/researcher_profile_form.tscn" id="16_profile"]
 [ext_resource type="PackedScene" path="res://sources/menus/research/research_withdrawals_card.tscn" id="17_withdrawals"]
 
@@ -198,6 +199,10 @@ layout_mode = 2
 unique_name_in_owner = true
 layout_mode = 2
 
+[node name="PhoneConfirmationCard" parent="Page/Scroll/Sections" instance=ExtResource("41_phone")]
+unique_name_in_owner = true
+layout_mode = 2
+
 [node name="RecoveryCodeCard" parent="Page/Scroll/Sections" instance=ExtResource("40_recovery")]
 unique_name_in_owner = true
 layout_mode = 2
@@ -363,3 +368,4 @@ content_text = "RESEARCHER_LOGOUT_EVERYWHERE_POPUP"
 [connection signal="unseen_count_changed" from="Page/Scroll/Sections/WithdrawalsCard" to="." method="_on_withdrawals_unseen_count_changed"]
 [connection signal="pressed" from="Page/Scroll/Sections/WithdrawalsBanner/Row/ShowWithdrawalsButton" to="." method="_on_show_withdrawals_button_pressed"]
 [connection signal="profile_changed" from="Page/Scroll/Sections/ProfileCard/Margin/Body/ProfileForm" to="." method="show_account"]
+[connection signal="identifier_changed" from="Page/Scroll/Sections/IdentifierCard" to="Page/Scroll/Sections/PhoneConfirmationCard" method="refresh"]

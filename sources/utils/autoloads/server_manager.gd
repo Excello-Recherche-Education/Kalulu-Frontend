@@ -130,7 +130,8 @@ const RESEARCHER_ROUTES: PackedStringArray = ["health", "language", "checkemail"
 		"accept_researcher_terms", "accept_terms", "research_code", "regenerate_research_code", "research_share_request",
 		"research_shares", "answer_research_share", "end_research_share", "request_research_export",
 		"research_export_status", "research_export_download", "request_data_export", "data_export_status",
-		"change_identifier", "set_researcher_profile", "consents", "recovery_code"]
+		"change_identifier", "set_researcher_profile", "consents", "recovery_code",
+		"confirm_phone"]
 ## What the server answers a route this account's role may not call, and what the app
 ## answers in its place for a researcher.
 const ROLE_FORBIDDEN_CODE: int = 403
@@ -699,6 +700,21 @@ func make_recovery_code(password: String) -> Dictionary:
 	loading_rect.show()
 	Log.info("ServerManager: New recovery code requested")
 	await _post_json_request("recovery_code", {"password": password})
+	return _response()
+
+
+## Whether the account's phone number was confirmed.
+func phone_confirmation_status() -> Dictionary:
+	await _get_request("confirm_phone", {})
+	return _response()
+
+
+## Asks for the WhatsApp message that confirms the account's number when it is sent from
+## it. `language` is the interface's, for the text around the code.
+func confirm_phone(language: String) -> Dictionary:
+	loading_rect.show()
+	Log.info("ServerManager: Confirmation of the account's number requested")
+	await _post_json_request("confirm_phone", {"language": language})
 	return _response()
 
 
