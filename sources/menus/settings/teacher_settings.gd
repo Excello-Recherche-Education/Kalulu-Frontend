@@ -3,8 +3,10 @@ extends Control
 
 ## Items in the overflow menu, in the order the PopupMenu lists them.
 enum OverflowItem {
+	MY_ACCOUNT,
 	CHANGE_LANGUAGE,
 	LOGOUT,
+	LOGOUT_EVERYWHERE,
 	DELETE_ACCOUNT,
 }
 
@@ -15,6 +17,8 @@ const LOGIN_MENU_PATH: String = "res://sources/menus/login/login.tscn"
 const SPLASH_SCREEN_PATH: String = "res://sources/menus/splash_screen/splash_screen.tscn"
 const REGISTER_SCENE_PATH: String = "res://sources/menus/register/register.tscn"
 const DEVICE_SELECTION_SCENE_PATH: String = "res://sources/menus/device_selection/device_selection.tscn"
+const SETTINGS_SCENE_PATH: String = "res://sources/menus/settings/teacher_settings.tscn"
+const PACKAGE_LOADER_SCENE_PATH: String = "res://sources/menus/language_selection/package_downloader.tscn"
 const STUDENT_PANEL_SCENE: PackedScene = preload("res://sources/menus/settings/student_panel.tscn")
 ## The tick that fills the light-graphics box in. A path rather than a preload, for
 ## the same reason the box itself exists: nothing on this screen should carry
@@ -33,14 +37,20 @@ var selected_device: int = -1
 ## Draws the code sheet, keeps a copy inside the app, and offers the teacher one
 ## of their own. Built in _ready and added as a child, which is where it renders.
 var code_sheet_saver: CodeSheetSaver
+## The research requests waiting for an answer and the researchers' changes of name not
+## seen yet, on the researchers button.
+var research_badge: CountBadge
 
 @onready var device_pills: HBoxContainer = %DevicePills
 @onready var device_pills_scroll: ScrollContainer = %DevicePillsScroll
 @onready var students_container: GridContainer = %StudentsContainer
 @onready var lesson_unlocks: LessonUnlocks = $LessonUnlocks
 @onready var delete_popup: ConfirmPopup = %DeletePopup
+@onready var logout_everywhere_popup: ConfirmPopup = %LogoutEverywherePopup
 @onready var change_language_popup: ChangeLanguagePopup = %ChangeLanguagePopup
 @onready var change_language_error_popup: ConfirmPopup = %ChangeLanguageErrorPopup
+## Picks the language of the student open in the progression panel.
+@onready var student_language_popup: ChangeLanguagePopup = %StudentLanguagePopup
 @onready var loading_popup: LoadingPopup = %LoadingPopup
 @onready var account_type_option_button: OptionButton = %AccountTypeOptionButton
 @onready var education_method_option_button: OptionButton = %EducationMethodOptionButton
@@ -68,9 +78,33 @@ var code_sheet_saver: CodeSheetSaver
 @onready var register_offline_popup: ConfirmPopup = %RegisterOfflinePopup
 @onready var synchronize_button: Button = %SynchronizeButton
 @onready var dashboard_button: Button = %Dashboard
+## Sharing with researchers: the account's code, the requests and the shares.
+@onready var research_button: Button = %ResearchButton
+@onready var research_overlay: Control = %ResearchOverlay
+@onready var research_sharing_panel: ResearchSharingPanel = %ResearchSharingPanel
+## The account's page: the documents it accepted, its data, its identifier.
+@onready var account_overlay: Control = %AccountOverlay
+@onready var legal_documents_card: LegalDocumentsCard = %LegalDocumentsCard
+@onready var data_export_card: DataExportCard = %DataExportCard
+@onready var identifier_card: IdentifierCard = %IdentifierCard
+@onready var phone_confirmation_card: PhoneConfirmationCard = %PhoneConfirmationCard
+@onready var recovery_code_card: RecoveryCodeCard = %RecoveryCodeCard
+## Says newer documents wait, until they are accepted.
+@onready var consent_banner: PanelContainer = %ConsentBanner
+@onready var consent_banner_label: Label = %ConsentBannerLabel
+@onready var consent_overlay: ConsentOverlay = %ConsentOverlay
 
 
 func _ready() -> void:
+	# A researcher's settings are the research home.
+	if Research.send_researcher_home(self):
+		return
+	if UserDataManager.session_lost:
+		# The server ended the session while a child was playing: nothing here can
+		# reach it any more, so the educator signs in again first.
+		_sign_in_again.call_deferred()
+		return
+	(ServerManager as ServerManagerClass).session_ended.connect(_on_session_ended)
 	refresh_devices()
 	light_graphics_label.gui_input.connect(_on_light_graphics_label_gui_input)
 	_read_light_graphics()
@@ -83,6 +117,11 @@ func _ready() -> void:
 		account_type_option_button.select(UserDataManager.teacher_settings.account_type)
 		education_method_option_button.select(UserDataManager.teacher_settings.education_method)
 	_show_guest_state()
+	_show_research_requests()
+	_show_consents()
+	var settings: TeacherSettings = UserDataManager.teacher_settings
+	if settings and not settings.is_guest and not settings.token.is_empty():
+		_refresh_consents.call_deferred()
 
 	# Internet mandatory to add student because only the server can ensure the student code is not a duplicate.
 	# A guest allocates its own codes, so it needs no server and does not wait on the check.
@@ -147,6 +186,10 @@ func _show_guest_state() -> void:
 	# warning before it has to say so.
 	overflow_menu.set_item_text(overflow_menu.get_item_index(OverflowItem.DELETE_ACCOUNT),
 			"DELETE_GUEST_ACCOUNT")
+	# No server knows a guest, so there are no other devices to sign out, and no
+	# account on a server to show.
+	overflow_menu.remove_item(overflow_menu.get_item_index(OverflowItem.LOGOUT_EVERYWHERE))
+	overflow_menu.remove_item(overflow_menu.get_item_index(OverflowItem.MY_ACCOUNT))
 	delete_popup.title_text = "DELETE_GUEST_ACCOUNT"
 	delete_popup.content_text = "DELETE_GUEST_ACCOUNT_POPUP"
 
@@ -168,6 +211,107 @@ func _on_register_button_pressed() -> void:
 	RegisterWizard.next_mode = RegisterWizard.Mode.REGISTER_GUEST
 	await OpeningCurtain.close()
 	get_tree().change_scene_to_file(REGISTER_SCENE_PATH)
+
+#endregion
+
+#region The account's page and its documents
+
+## Shows the banner while the account has documents to accept, and the account page's
+## card as the server last said. A guest has neither: it registers to have an account.
+func _show_consents() -> void:
+	var settings: TeacherSettings = UserDataManager.teacher_settings
+	var waiting: bool = settings != null and not settings.is_guest and not settings.outdated_documents().is_empty()
+	consent_banner.visible = waiting
+	if waiting:
+		var panel: StyleBoxFlat = MenuTheme.flat_stylebox(Design.WARNING, Design.CARD_RADIUS)
+		panel.set_content_margin_all(40)
+		consent_banner.add_theme_stylebox_override("panel", panel)
+		consent_banner_label.add_theme_color_override("font_color", Design.NAVY)
+	legal_documents_card.show_consents(settings)
+
+
+## Asks the server for the account's consents -- new documents can be in force since
+## the sign-in -- and puts them in front of the account once in this run. Nothing is
+## said when the server cannot be reached: the screen keeps what this device knows.
+func _refresh_consents() -> void:
+	var res: Dictionary = await AccountApi.api().get_user_data()
+	if not is_inside_tree() or not UserDataManager.teacher_settings:
+		return
+	if int(res.get("code", 0)) != 200 or not res.get("body") is Dictionary:
+		Log.info("SettingsTeacherSettings: The account's consents could not be read (code %d)" % int(res.get("code", 0)))
+	else:
+		UserDataManager.teacher_settings.take_consents(res.body as Dictionary)
+		# The email and phone too: they can have been changed on another device.
+		if UserDataManager.teacher_settings.refresh_identifiers(res.body as Dictionary):
+			Log.info("SettingsTeacherSettings: The account's identifier changed on another device")
+			identifier_card.show_identifiers(UserDataManager.teacher_settings)
+		UserDataManager.save_teacher_settings()
+		_show_consents()
+	if ConsentOverlay.worth_offering():
+		consent_overlay.open_for(UserDataManager.teacher_settings)
+
+
+## The account's page, with where its data export stands, read when it opens.
+func _open_account_page() -> void:
+	identifier_card.show_identifiers(UserDataManager.teacher_settings)
+	account_overlay.show()
+	await phone_confirmation_card.refresh()
+	await recovery_code_card.refresh()
+	await data_export_card.refresh()
+
+
+func _on_account_close_button_pressed() -> void:
+	account_overlay.hide()
+	recovery_code_card.close()
+	phone_confirmation_card.close()
+	# Nothing is watched behind a closed page.
+	data_export_card.poll_timer.stop()
+
+
+func _on_consent_review_requested() -> void:
+	consent_overlay.open_for(UserDataManager.teacher_settings)
+
+
+func _on_consent_overlay_closed(_accepted: bool) -> void:
+	_show_consents()
+
+#endregion
+
+#region Researchers
+
+## Puts what waits for the educator (get_research_badge_count()) on the researchers
+## button, and asks the server for it again: requests are fetched when the settings
+## open and at each synchronization. A guest has no researcher to share with.
+func _show_research_requests() -> void:
+	research_button.visible = not UserDataManager.is_guest()
+	research_badge = CountBadge.attach_to(research_button)
+	research_badge.set_count(UserDataManager.get_research_badge_count())
+	UserDataManager.research_badge_count_changed.connect(research_badge.set_count)
+	if research_button.visible:
+		UserDataManager.refresh_research_requests.call_deferred()
+
+
+func _on_research_button_pressed() -> void:
+	research_overlay.show()
+	await research_sharing_panel.refresh()
+	if not is_inside_tree() or research_sharing_panel.first_new_rename_row() == null:
+		return
+	# What the badge counted is below the fold. The rows take their height over two
+	# frames, their text wrapping to the width of the first.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var row: Control = research_sharing_panel.first_new_rename_row()
+	if row and research_overlay.is_visible_in_tree():
+		(research_sharing_panel.get_parent() as ScrollContainer).ensure_control_visible(row)
+
+
+func _on_research_close_button_pressed() -> void:
+	research_overlay.hide()
+
+
+## The student's research box could not be set: it is back where it was.
+func report_research_sharing_failure() -> void:
+	_report_action_failure("RESEARCH_SHARED_STUDENT", "RESEARCH_SHARED_STUDENT_FAILED")
 
 #endregion
 
@@ -362,10 +506,14 @@ func _on_light_graphics_label_gui_input(event: InputEvent) -> void:
 
 func _on_overflow_menu_id_pressed(id: int) -> void:
 	match id:
+		OverflowItem.MY_ACCOUNT:
+			_open_account_page()
 		OverflowItem.CHANGE_LANGUAGE:
 			_on_change_language_button_pressed()
 		OverflowItem.LOGOUT:
 			_on_logout_button_pressed()
+		OverflowItem.LOGOUT_EVERYWHERE:
+			logout_everywhere_popup.show()
 		OverflowItem.DELETE_ACCOUNT:
 			_on_delete_button_pressed()
 		_:
@@ -400,6 +548,38 @@ func _on_delete_popup_accepted() -> void:
 
 func _on_logout_button_pressed() -> void:
 	await OpeningCurtain.close()
+	if not UserDataManager.is_guest():
+		# This device's refresh token stops working on the server too. Signed out
+		# here whatever the answer: offline, the token is forgotten all the same.
+		await ServerManager.logout()
+	UserDataManager.sign_out()
+	get_tree().change_scene_to_file(SIGNED_OUT_SCENE_PATH)
+
+
+## Signs every device of the account out, this one included, once the educator has
+## confirmed: a lost tablet, a password that got around.
+func _on_logout_everywhere_popup_accepted() -> void:
+	var res: Dictionary = await ServerManager.logout(true)
+	if not is_inside_tree():
+		return
+	if res.code != 200:
+		Log.error("SettingsTeacherSettings: Sign-out of every device failed with code %d" % res.code)
+		_report_action_failure("LOGOUT_EVERYWHERE", "LOGOUT_EVERYWHERE_FAILED")
+		return
+	await OpeningCurtain.close()
+	UserDataManager.sign_out()
+	get_tree().change_scene_to_file(SIGNED_OUT_SCENE_PATH)
+
+
+func _on_session_ended(_reason: String) -> void:
+	_sign_in_again.call_deferred()
+
+
+## Back to the welcome screen, which says the session ended. The account's data
+## stays on the device for the next sign-in.
+func _sign_in_again() -> void:
+	if not is_inside_tree():
+		return
 	UserDataManager.logout()
 	get_tree().change_scene_to_file(SIGNED_OUT_SCENE_PATH)
 
@@ -419,46 +599,101 @@ func _on_change_language_popup_accepted(new_language: String) -> void:
 		return
 	Log.warn("SettingsTeacherSettings: Change language from %s to %s" % [current_language, new_language])
 
+	# Whether every student goes along, the box under the languages. Without it each
+	# student keeps the language they play in: the account's language is the one new
+	# students start in.
+	var move_students: bool = change_language_popup.moves_students()
+
 	if UserDataManager.is_guest():
-		# Nothing is erased until the new language's pack is in reach: installed, or
+		# Nothing changes until the new language's pack is in reach: installed, or
 		# offered by the server. An account's change is gated the same way, by needing
-		# the server to reset it; without this a guest offline would lose its progress
-		# and then land on a pack it cannot download, on every launch.
-		if not await _guest_can_reach_pack(new_language):
+		# the server to accept it; without this a guest offline would land on a pack it
+		# cannot download, on every launch.
+		if not await _can_reach_pack(new_language):
 			Log.warn("SettingsTeacherSettings: No %s pack in reach; the guest's language is unchanged" % new_language)
 			change_language_error_popup.show()
 			return
-		# What the server does for an account, done here: every student's progress
-		# goes, the students and their codes stay -- as the popup has just warned. The
-		# splash then takes the guest through the new language's pack.
-		UserDataManager.reset_guest_progress()
-		UserDataManager.set_language(new_language)
-		UserDataManager.save_all()
+		# Every language keeps its saves on this device. The splash then takes the
+		# guest through the new pack.
+		UserDataManager.change_account_language(new_language, move_students)
 		get_tree().change_scene_to_file(SPLASH_SCREEN_PATH)
 		return
 
-	var res: Dictionary = await ServerManager.reset_language(new_language)
+	# The server erases nothing: every student's data stays filed under the language
+	# it was played in, and the students move only when the educator asked for it.
+	var res: Dictionary = await ServerManager.set_user_language(new_language, move_students)
 	if res.code != 200:
-		Log.error("SettingsTeacherSettings: Reset language request failed. Error code %d" % res.code)
+		Log.error("SettingsTeacherSettings: Set language request failed. Error code %d" % res.code)
 		change_language_error_popup.show()
 		return
 
-	# Server confirmed: wipe all local teacher data, apply new language, and restart from splash.
-	UserDataManager.delete_teacher_data()
-	if UserDataManager.teacher_settings:
-		UserDataManager.teacher_settings.server_language_validated = false
-	UserDataManager.set_language(new_language, true)
-	UserDataManager.logout()
+	# Server confirmed. Nothing local is deleted: every language keeps its saves on
+	# this device, and going back to one finds them. The splash revalidates the
+	# language and installs the new pack.
+	UserDataManager.change_account_language(new_language, move_students, true)
 	get_tree().change_scene_to_file(SPLASH_SCREEN_PATH)
 
 
 ## Whether the pack for `language` is installed, or the server will hand it over.
-func _guest_can_reach_pack(language: String) -> bool:
+func _can_reach_pack(language: String) -> bool:
 	if DirAccess.dir_exists_absolute(PackageDownloader.USER_LANGUAGE_RESOURCES_PATH.path_join(language)):
 		return true
 	var res: Dictionary = await ServerManager.get_language_pack_url(language)
 	return res.code == 200
 
+
+#region A student's language
+
+func _on_lesson_unlocks_language_change_requested(code: int) -> void:
+	if not UserDataManager.teacher_settings:
+		return
+	student_language_popup.show_for_current_language(
+			UserDataManager.teacher_settings.get_student_locale(code))
+
+
+## Puts the student open in the progression panel on `new_language`.
+##
+## Nothing of theirs is erased: each language keeps its own progression, and going
+## back to one finds the student where they left it. A pack that is not on this
+## device yet is fetched first, and the screen comes back here afterwards.
+func _on_student_language_popup_accepted(new_language: String) -> void:
+	var code: int = int(lesson_unlocks.student)
+	if not new_language or not UserDataManager.teacher_settings:
+		return
+	if new_language == UserDataManager.teacher_settings.get_student_locale(code):
+		return
+	var installed: bool = UserDataManagerClass.is_pack_installed(new_language)
+	if not installed and not await _can_reach_pack(new_language):
+		# A student put on a pack nobody can fetch could not play at all.
+		Log.warn("SettingsTeacherSettings: No %s pack in reach; student %d keeps their language" % [new_language, code])
+		change_language_error_popup.show()
+		return
+	if not is_inside_tree():
+		return
+	# The server first: the student's language is the server's, and every other
+	# device takes it from there. Online only -- there is nothing to queue it in.
+	if not UserDataManager.is_guest():
+		var res: Dictionary = await ServerManager.set_student_language(code, new_language)
+		if not is_inside_tree():
+			return
+		if res.code != 200:
+			Log.error("SettingsTeacherSettings: Set student language request failed. Error code %d" % res.code)
+			change_language_error_popup.show()
+			return
+	# Saved before anything else, so the panel reloads the student in their new language.
+	if not UserDataManager.set_student_language(code, new_language):
+		change_language_error_popup.show()
+		return
+	if installed:
+		lesson_unlocks.student = code
+		return
+	Log.info("SettingsTeacherSettings: Fetching the %s pack for student %d" % [new_language, code])
+	PackageDownloader.required_language = new_language
+	PackageDownloader.return_scene = SETTINGS_SCENE_PATH
+	await OpeningCurtain.close()
+	get_tree().change_scene_to_file(PACKAGE_LOADER_SCENE_PATH)
+
+#endregion
 
 func _on_student_pressed(code: int) -> void:
 	lesson_unlocks.student = code
@@ -479,7 +714,7 @@ func _on_add_student_popup_accepted() -> void:
 		else:
 			_report_student_limit()
 		return
-	var res: Dictionary = await ServerManager.add_student({"device": selected_device})
+	var res: Dictionary = await ServerManager.add_student({"device": selected_device, "locale": UserDataManager.get_language()})
 	if res.code == 200:
 		UserDataManager.update_configuration(res.body as Dictionary)
 		show_device(selected_device)
@@ -502,9 +737,10 @@ func get_student_count() -> int:
 ## Adding a device adds its first student, so both ways in end up here and both
 ## can run into the same ceiling.
 func _report_add_student_failure(res: Dictionary) -> void:
-	Log.error("SettingsTeacherSettings: Request to add student failed. Error code %s, body %s"
-		% [str(res.code), str(res.body)])
 	var body: Dictionary = res.body as Dictionary if res.body is Dictionary else {}
+	# The server's error text only: the body can echo the student back, name included.
+	Log.error("SettingsTeacherSettings: Request to add student failed. Error code %s, error %s"
+		% [str(res.code), str(body.get("error", body.get("message", "")))])
 
 	if body.get("error", "") == STUDENT_LIMIT_ERROR:
 		_report_student_limit()
@@ -540,7 +776,7 @@ func _on_add_device_popup_accepted() -> void:
 		else:
 			_report_student_limit()
 		return
-	var res: Dictionary = await ServerManager.add_student({"device": last_device_id + 1})
+	var res: Dictionary = await ServerManager.add_student({"device": last_device_id + 1, "locale": UserDataManager.get_language()})
 	if res.code == 200:
 		UserDataManager.update_configuration(res.body as Dictionary)
 		# Show the device just created rather than leaving the teacher on the old
