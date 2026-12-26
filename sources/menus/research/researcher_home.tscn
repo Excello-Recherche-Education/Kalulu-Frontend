@@ -15,6 +15,7 @@
 [ext_resource type="PackedScene" path="res://sources/menus/account/consent_overlay.tscn" id="13_consent"]
 [ext_resource type="PackedScene" path="res://sources/menus/account/data_export_card.tscn" id="14_data"]
 [ext_resource type="PackedScene" path="res://sources/menus/account/identifier_card.tscn" id="15_identifier"]
+[ext_resource type="PackedScene" path="res://sources/menus/account/recovery_code_card.tscn" id="40_recovery"]
 [ext_resource type="PackedScene" path="res://sources/menus/research/researcher_profile_form.tscn" id="16_profile"]
 [ext_resource type="PackedScene" path="res://sources/menus/research/research_withdrawals_card.tscn" id="17_withdrawals"]
 
@@ -194,6 +195,10 @@ unique_name_in_owner = true
 layout_mode = 2
 
 [node name="IdentifierCard" parent="Page/Scroll/Sections" instance=ExtResource("15_identifier")]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="RecoveryCodeCard" parent="Page/Scroll/Sections" instance=ExtResource("40_recovery")]
 unique_name_in_owner = true
 layout_mode = 2
 

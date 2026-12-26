@@ -19,7 +19,12 @@ func show_code(code: String) -> void:
 	show()
 
 
-func _on_kept_pressed() -> void:
+## Forgets the code, and leaves the screen.
+func clear() -> void:
 	code_label.text = ""
 	hide()
+
+
+func _on_kept_pressed() -> void:
+	clear()
 	kept.emit()

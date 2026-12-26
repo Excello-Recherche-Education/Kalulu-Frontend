@@ -130,7 +130,7 @@ const RESEARCHER_ROUTES: PackedStringArray = ["health", "language", "checkemail"
 		"accept_researcher_terms", "accept_terms", "research_code", "regenerate_research_code", "research_share_request",
 		"research_shares", "answer_research_share", "end_research_share", "request_research_export",
 		"research_export_status", "research_export_download", "request_data_export", "data_export_status",
-		"change_identifier", "set_researcher_profile", "consents"]
+		"change_identifier", "set_researcher_profile", "consents", "recovery_code"]
 ## What the server answers a route this account's role may not call, and what the app
 ## answers in its place for a researcher.
 const ROLE_FORBIDDEN_CODE: int = 403
@@ -684,6 +684,21 @@ func change_identifier(data: Dictionary) -> Dictionary:
 	loading_rect.show()
 	Log.info("ServerManager: Change of the account's %s requested" % ("phone number" if data.has("phone") else "email"))
 	await _post_json_request("change_identifier", data)
+	return _response()
+
+
+## Whether the account has a recovery code, and since when; never the code.
+func recovery_code_status() -> Dictionary:
+	await _get_request("recovery_code", {})
+	return _response()
+
+
+## Makes the account's recovery code, in place of the one it had. The answer is the only
+## time it is given.
+func make_recovery_code(password: String) -> Dictionary:
+	loading_rect.show()
+	Log.info("ServerManager: New recovery code requested")
+	await _post_json_request("recovery_code", {"password": password})
 	return _response()
 
 

@@ -425,7 +425,11 @@ func _submit() -> void:
 		accepted_registration = register_data.detached_copy()
 		await _finish_guest_registration()
 		return
+	var password: String = register_data.password
 	if UserDataManager.register(register_data):
+		await RecoveryCodeScreen.offer_over(self, password)
+		if not is_inside_tree():
+			return
 		if register_data.is_researcher():
 			# No students, no codes to keep, no pack to install: the research home.
 			Log.info("Register: Researcher account stored locally, moving to the research home")
@@ -486,6 +490,9 @@ func _finish_guest_registration() -> void:
 	# newer and this sends all of it. A failure here loses nothing: the data is in
 	# the account's folder now, and the next synchronization sends it.
 	await UserDataManager.user_database_synchronizer.synchronize()
+	await RecoveryCodeScreen.offer_over(self, accepted_registration.password)
+	if not is_inside_tree():
+		return
 	get_tree().change_scene_to_file(NEXT_SCENE_PATH)
 
 
