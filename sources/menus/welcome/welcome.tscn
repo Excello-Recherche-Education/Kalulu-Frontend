@@ -14,7 +14,7 @@
 [ext_resource type="PackedScene" path="res://sources/ui/update_notice.tscn" id="12_update"]
 [ext_resource type="PackedScene" uid="uid://bhdh5xfyauss0" path="res://sources/ui/popup.tscn" id="12_popup"]
 [ext_resource type="Script" uid="uid://d11s766w1iisy" path="res://sources/ui/phone_country_field.gd" id="13_country"]
-[ext_resource type="PackedScene" path="res://sources/menus/welcome/phone_reset_panel.tscn" id="14_reset"]
+[ext_resource type="PackedScene" path="res://sources/menus/welcome/password_reset_panel.tscn" id="14_reset"]
 [ext_resource type="PackedScene" path="res://sources/menus/account/consent_overlay.tscn" id="20_consent"]
 
 [node name="Welcome" type="Control"]
@@ -73,6 +73,7 @@ layout_mode = 2
 size_flags_horizontal = 4
 
 [node name="Subtitle" type="Label" parent="KeyboardSpacer/FooterRoom/Scroll/Content"]
+unique_name_in_owner = true
 layout_mode = 2
 text = "GET_STARTED_NOW"
 horizontal_alignment = 1
@@ -152,7 +153,7 @@ visible = false
 layout_mode = 2
 size_flags_horizontal = 4
 
-[node name="PhoneResetPanel" parent="KeyboardSpacer/FooterRoom/Scroll/Content" instance=ExtResource("14_reset")]
+[node name="PasswordResetPanel" parent="KeyboardSpacer/FooterRoom/Scroll/Content" instance=ExtResource("14_reset")]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2

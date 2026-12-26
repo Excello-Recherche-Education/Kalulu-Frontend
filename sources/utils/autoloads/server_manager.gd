@@ -117,13 +117,15 @@ const HTTP_RESULT_NAMES: Dictionary[int, String] = {
 ## answer was lost. Every other route acts on an account the server has never heard
 ## of for a guest.
 const GUEST_ROUTES: PackedStringArray = ["language", "checkemail", "check_identifier", "register", "login",
-		"forgot", "attestation_challenge", "request_reset_code", "reset_with_code"]
+		"forgot", "attestation_challenge", "reset_options", "request_reset_code", "reset_with_code",
+		"reset_with_recovery_code"]
 ## The routes a researcher's account may call: signing in and out, the account itself,
 ## the interface language, and the research routes. Every other route reads or writes
 ## students' data, which a researcher has none of -- the server refuses them with
 ## ROLE_FORBIDDEN, and the app does not send them (research contract, "Roles").
 const RESEARCHER_ROUTES: PackedStringArray = ["health", "language", "checkemail", "check_identifier",
-		"register", "login", "forgot", "attestation_challenge", "request_reset_code", "reset_with_code",
+		"register", "login", "forgot", "attestation_challenge", "reset_options", "request_reset_code", "reset_with_code",
+		"reset_with_recovery_code",
 		"refresh", "logout", "get_user_data", "delete_account", "get_language", "set_language",
 		"accept_researcher_terms", "accept_terms", "research_code", "regenerate_research_code", "research_share_request",
 		"research_shares", "answer_research_share", "end_research_share", "request_research_export",
@@ -139,7 +141,8 @@ const GUEST_REFUSED_CODE: int = 403
 ## the password resets, and the token routes themselves. Nothing is refreshed before
 ## them, and their 401s are about what was typed, never about the session.
 const SESSION_FREE_ROUTES: PackedStringArray = ["checkemail", "check_identifier", "register", "login",
-		"forgot", "refresh", "logout", "attestation_challenge", "request_reset_code", "reset_with_code"]
+		"forgot", "refresh", "logout", "attestation_challenge", "reset_options", "request_reset_code", "reset_with_code",
+		"reset_with_recovery_code"]
 ## The 401s that mean the device's session is over (identity contract, "What the app
 ## does on a 401"). TOKEN_EXPIRED is not one: it is refreshed, and the request sent again.
 const SESSION_OVER_CODES: PackedStringArray = ["TOKEN_REVOKED", "TOKEN_INVALID", "TOKEN_MISSING", "REFRESH_TOKEN_INVALID"]
@@ -536,15 +539,31 @@ func attestation_challenge() -> Dictionary:
 	return _response()
 
 
-## Asks for a 6-digit code to reset the password of the account with this phone
-## number, by `channel` ("whatsapp" or "sms"). The answer is the same whether the
-## number has an account or not. `attestation` is the platform proof, {} for none.
-func request_reset_code(phone: String, region: String, channel: String, attestation: Dictionary = {}) -> Dictionary:
+## What the server offers this phone number after a forgotten password: a WhatsApp
+## link, an SMS, an address to write to. It depends on the number's country only, and
+## says nothing of an account. `language` is the interface's.
+func reset_options(phone: String, region: String, language: String) -> Dictionary:
 	loading_rect.show()
-	Log.info("ServerManager: Reset code requested by %s for %s" % [channel, Log.mask_phone(phone)])
-	var data: Dictionary = {"phone": phone, "channel": channel}
+	var data: Dictionary = {"phone": phone, "language": language}
 	if not region.is_empty():
 		data["region"] = region
+	await _post_json_request("reset_options", data)
+	return _response()
+
+
+## Asks for a 6-digit code by SMS to reset the password of the account with this phone
+## number. The answer is the same whether the number has an account or not, and carries
+## the `request_id` the code works with; `request_id` is that of an earlier answer, to
+## have the same code sent again, "" for a new one. `attestation` is the platform
+## proof, {} for none.
+func request_reset_code(phone: String, region: String, request_id: String, attestation: Dictionary = {}) -> Dictionary:
+	loading_rect.show()
+	Log.info("ServerManager: Reset code requested for %s" % Log.mask_phone(phone))
+	var data: Dictionary = {"phone": phone}
+	if not region.is_empty():
+		data["region"] = region
+	if not request_id.is_empty():
+		data["request_id"] = request_id
 	if not attestation.is_empty():
 		data["attestation"] = attestation
 	await _post_json_request("request_reset_code", data)
@@ -552,14 +571,29 @@ func request_reset_code(phone: String, region: String, channel: String, attestat
 
 
 ## Sets a new password with the code received; every token of the account is
-## revoked, on every device, when it works.
-func reset_with_code(phone: String, region: String, reset_code: String, new_password: String) -> Dictionary:
+## revoked, on every device, when it works. `answers` holds the replies to the
+## server's questions ("student_name", "keep_email"), once it asked them.
+func reset_with_code(phone: String, region: String, request_id: String, reset_code: String, new_password: String,
+		answers: Dictionary = {}) -> Dictionary:
 	loading_rect.show()
 	Log.info("ServerManager: Password reset with a code for %s" % Log.mask_phone(phone))
-	var data: Dictionary = {"phone": phone, "code": reset_code, "new_password": new_password}
+	var data: Dictionary = {"phone": phone, "request_id": request_id, "code": reset_code, "new_password": new_password}
 	if not region.is_empty():
 		data["region"] = region
+	data.merge(answers)
 	await _post_json_request("reset_with_code", data)
+	return _response()
+
+
+## Sets a new password with the account's recovery code, which is used up; the answer
+## carries the next one. `identifier` is an email or a phone number.
+func reset_with_recovery_code(identifier: String, region: String, recovery_code: String, new_password: String) -> Dictionary:
+	loading_rect.show()
+	Log.info("ServerManager: Password reset with a recovery code for %s" % Log.mask_identifier(identifier))
+	var data: Dictionary = {"identifier": identifier, "recovery_code": recovery_code, "new_password": new_password}
+	if not region.is_empty():
+		data["region"] = region
+	await _post_json_request("reset_with_recovery_code", data)
 	return _response()
 
 

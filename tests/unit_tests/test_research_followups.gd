@@ -1,9 +1,8 @@
 extends GutTest
 ## What the app does with the server's latest research and account answers: a
 ## researcher's own requests show no educator until accepted, "Data to delete", the
-## researcher's profile, registration refusals, identifiers changed elsewhere, the
-## reset code's channels, a request too large for the gateway, and the connectivity
-## check on Kalulu's own /health.
+## researcher's profile, registration refusals, identifiers changed elsewhere, a
+## request too large for the gateway, and the connectivity check on Kalulu's own /health.
 ##
 ## No request leaves: the screens talk to stand-ins (Research.api_override,
 ## AccountApi.override, ServerManager.probe_sender).
@@ -13,7 +12,6 @@ const ACCOUNT_FOLDER: String = "account_987650091"
 const PANEL_SCENE: String = "res://sources/menus/research/research_sharing_panel.tscn"
 const WITHDRAWALS_SCENE: String = "res://sources/menus/research/research_withdrawals_card.tscn"
 const PROFILE_SCENE: String = "res://sources/menus/research/researcher_profile_form.tscn"
-const RESET_SCENE: String = "res://sources/menus/welcome/phone_reset_panel.tscn"
 
 
 ## Answers every request the research home makes without a server, and records them.
@@ -410,46 +408,6 @@ func test_the_settings_take_the_identifiers_from_the_server() -> void:
 
 #endregion
 
-#region The reset code's channels
-
-func test_the_unavailable_channel_is_named_from_the_server_s_list() -> void:
-	var sms_refused: Dictionary = {"error_code": "CHANNEL_NOT_AVAILABLE", "channels": ["whatsapp"]}
-	assert_eq(PhoneResetPanel.channels_not_offered(sms_refused, "sms"), PackedStringArray(["sms"]))
-	assert_eq(PhoneResetPanel.message_for_request_failure(400, sms_refused, "sms"), "RESET_CODE_SMS_NOT_AVAILABLE")
-	var whatsapp_refused: Dictionary = {"error_code": "CHANNEL_NOT_AVAILABLE", "channels": ["sms"]}
-	assert_eq(PhoneResetPanel.channels_not_offered(whatsapp_refused, "whatsapp"), PackedStringArray(["whatsapp"]))
-	assert_eq(PhoneResetPanel.message_for_request_failure(400, whatsapp_refused, "whatsapp"), "RESET_CODE_WHATSAPP_NOT_AVAILABLE")
-	assert_eq(PhoneResetPanel.message_for_request_failure(400, {"error_code": "CHANNEL_NOT_AVAILABLE", "channels": []}, "sms"),
-			"RESET_CODE_NO_CHANNEL")
-	assert_eq(PhoneResetPanel.channels_not_offered({"error_code": "CHANNEL_NOT_AVAILABLE"}, "whatsapp"),
-			PackedStringArray(["whatsapp"]), "a server without the list: the one asked for")
-
-
-func test_only_the_unavailable_channel_is_switched_off() -> void:
-	var panel: PhoneResetPanel = (load(RESET_SCENE) as PackedScene).instantiate()
-	add_child_autofree(panel)
-	panel.open_for("0612345678", "FR")
-	panel.unavailable_channels = PackedStringArray(["whatsapp"])
-	panel.send_button.disabled = true
-	panel._refresh_resend_button()
-	assert_false(panel.sms_button.disabled, "SMS is still offered")
-	assert_eq(panel.resend_channel(), "sms")
-	panel.channel = "sms"
-	panel.unavailable_channels = PackedStringArray(["sms"])
-	assert_eq(panel.resend_channel(), "sms")
-	panel._refresh_resend_button()
-	assert_true(panel.resend_button.disabled, "no channel left to send it again by")
-	panel.channel = "whatsapp"
-	panel._refresh_resend_button()
-	assert_eq(panel.resend_channel(), "whatsapp", "again by WhatsApp when SMS is not offered")
-	assert_eq(panel.resend_button.text, tr("RESEND_CODE_WHATSAPP"))
-	assert_false(panel.resend_button.disabled)
-	panel.open_for("+5491123456789", "")
-	assert_true(panel.unavailable_channels.is_empty(), "another number, another country")
-	assert_false(panel.send_button.disabled)
-
-#endregion
-
 #region A request too large for the gateway
 
 func test_a_413_names_a_section_only_when_the_server_wrote_it() -> void:
@@ -525,8 +483,7 @@ func test_the_new_strings_are_translated_in_every_language() -> void:
 			"RESEARCH_WITHDRAWAL_ERASED", "RESEARCH_WITHDRAWAL_OTHER", "RESEARCH_WITHDRAWAL_NEW",
 			"RESEARCHER_PROFILE_EDIT", "RESEARCHER_PROFILE_EDIT_INFO", "RESEARCHER_PROFILE_SAVED",
 			"RESEARCHER_PROFILE_NOTHING_TO_CHANGE", "RESEARCHER_PROFILE_LIMIT", "REGISTER_RATE_LIMITED",
-			"REGISTER_INVALID_ROLE", "REGISTER_REFUSED", "RESET_CODE_WHATSAPP_NOT_AVAILABLE", "RESET_CODE_NO_CHANNEL",
-			"RESEND_CODE_WHATSAPP"]
+			"REGISTER_INVALID_ROLE", "REGISTER_REFUSED"]
 	for locale: String in ["fr", "es", "pt_BR", "it"]:
 		TranslationServer.set_locale(locale)
 		for key: String in keys:

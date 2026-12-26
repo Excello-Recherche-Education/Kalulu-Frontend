@@ -12,6 +12,15 @@ const SIGN_UP_TAB: int = 1
 var welcome: Control
 
 
+## Stands in for the server when a reset opens: it offers a phone number nothing.
+class ResetApi:
+	extends RefCounted
+
+
+	func reset_options(_phone: String, _region: String, _language: String) -> Dictionary:
+		return {"code": 200, "body": {"whatsapp": null, "sms": false}}
+
+
 func before_each() -> void:
 	welcome = (load(WELCOME_SCENE) as PackedScene).instantiate()
 	add_child_autofree(welcome)
@@ -157,28 +166,33 @@ func test_wrong_credentials_offer_a_reset_by_email() -> void:
 	assert_true(welcome.reset_password_button.visible, "a phone account resets with a code")
 
 
-func test_a_phone_number_s_reset_opens_the_code_panel_in_place_of_the_form() -> void:
-	welcome.identifier_field.text = "06 12 34 56 78"
-	welcome._show_login_error("LOGIN_INVALID_CREDENTIALS")
-	welcome._on_reset_password_pressed()
-	assert_true(welcome.phone_reset_panel.visible)
-	assert_false(welcome.login_panel.visible)
-	assert_false(welcome.next_button.visible)
-	assert_eq(welcome.phone_reset_panel.phone, "06 12 34 56 78")
-	assert_eq(welcome.phone_reset_panel.stage, PhoneResetPanel.Stage.REQUEST)
-	welcome.phone_reset_panel.cancelled.emit()
-	assert_false(welcome.phone_reset_panel.visible)
-	assert_true(welcome.login_panel.visible, "back to the form, as it was")
+func test_a_reset_opens_the_ways_back_in_place_of_the_form() -> void:
+	AccountApi.override = ResetApi.new()
+	for typed: String in ["06 12 34 56 78", "teacher@example.org"]:
+		welcome.identifier_field.text = typed
+		welcome._show_login_error("LOGIN_INVALID_CREDENTIALS")
+		welcome._on_reset_password_pressed()
+		assert_true(welcome.password_reset_panel.visible)
+		assert_false(welcome.login_panel.visible)
+		assert_false(welcome.next_button.visible)
+		assert_eq(welcome.password_reset_panel.identifier, typed)
+		assert_eq(welcome.password_reset_panel.stage, PasswordResetPanel.Stage.WAYS)
+		welcome.password_reset_panel.cancelled.emit()
+		assert_false(welcome.password_reset_panel.visible)
+		assert_true(welcome.login_panel.visible, "back to the form, as it was")
+	AccountApi.override = null
 
 
 func test_a_changed_password_asks_for_a_sign_in_with_it() -> void:
+	AccountApi.override = ResetApi.new()
 	welcome.identifier_field.text = "06 12 34 56 78"
 	welcome.password_field.text = "the-old-one"
 	welcome._on_reset_password_pressed()
-	welcome.phone_reset_panel.password_changed.emit()
+	welcome.password_reset_panel.password_changed.emit("PASSWORD_CHANGED_SIGN_IN")
 	assert_true(welcome.login_panel.visible)
 	assert_eq(welcome.password_field.text, "")
 	assert_eq(welcome.login_error.text, "PASSWORD_CHANGED_SIGN_IN")
+	AccountApi.override = null
 
 
 func test_a_session_ended_by_the_server_is_explained() -> void:
@@ -536,15 +550,12 @@ func test_a_reset_is_ignored_while_a_request_is_in_flight() -> void:
 
 	welcome._on_reset_password_pressed()
 
-	assert_false(welcome.reset_password_button.disabled,
+	assert_false(welcome.password_reset_panel.visible,
 		"the reset should not have started either")
 
 
 func test_finishing_a_request_makes_the_screen_usable_again() -> void:
 	# A refused login has to be retryable, or one wrong password locks the screen.
-	# Regression: this restored only Next, so a reset that failed on a transient
-	# network error left "Forgot password?" on screen and permanently dead -- until
-	# another failed login happened to re-enable it.
 	welcome.request_in_flight = true
 	welcome.next_button.disabled = true
 	welcome.reset_password_button.disabled = true
@@ -588,13 +599,3 @@ func test_the_switch_comes_back_when_the_request_ends() -> void:
 	assert_false(welcome.request_in_flight)
 	assert_false(welcome.toggle.disabled, "the switch should open again")
 	assert_false(welcome.next_button.disabled, "and so should the action")
-
-
-func test_the_switch_comes_back_after_a_password_reset_too() -> void:
-	# The reset's success path does not go through _end_request, because its button
-	# deliberately stays disabled -- but nothing is outstanding, so the switch opens.
-	welcome._set_request_in_flight(true)
-
-	welcome._set_request_in_flight(false)
-
-	assert_false(welcome.toggle.disabled)

@@ -101,8 +101,10 @@ var leaving: bool = false
 @onready var proxy_panel: ProxySettings = %ProxyPanel
 @onready var guest_button: Button = %GuestButton
 @onready var guest_popup: ConfirmPopup = %GuestPopup
-## The reset by code, for an account that signs in by phone.
-@onready var phone_reset_panel: PhoneResetPanel = %PhoneResetPanel
+## "Get started now", above both halves of the screen.
+@onready var subtitle: Label = %Subtitle
+## The ways to a new password.
+@onready var password_reset_panel: PasswordResetPanel = %PasswordResetPanel
 ## The terms of use and privacy policy, after a sign-in, when newer ones wait.
 @onready var consent_overlay: ConsentOverlay = %ConsentOverlay
 
@@ -127,8 +129,8 @@ func _ready() -> void:
 	proxy_panel.proxy_changed.connect(_on_proxy_changed)
 	guest_button.pressed.connect(_on_guest_pressed)
 	guest_popup.accepted.connect(_on_guest_popup_accepted)
-	phone_reset_panel.cancelled.connect(_close_phone_reset)
-	phone_reset_panel.password_changed.connect(_on_phone_password_changed)
+	password_reset_panel.cancelled.connect(_close_password_reset)
+	password_reset_panel.password_changed.connect(_on_password_changed)
 
 	_new_adult_challenge()
 	_show_tab(LOGIN_TAB)
@@ -248,12 +250,7 @@ func _set_request_in_flight(in_flight: bool) -> void:
 
 ## Lets the screen be used again after a request has finished.
 ##
-## Restores both actions, not just Next: a failed reset had disabled its own
-## button before starting, and leaving that disabled makes a transient network
-## failure look permanent -- "Forgot password?" stays on screen doing nothing.
-##
-## The reset's success path deliberately does not come through here, because
-## there the mail has gone and asking again would only send another.
+## Restores both actions, not just Next: whichever failed has to be retryable.
 func _end_request() -> void:
 	_set_request_in_flight(false)
 	next_button.disabled = false
@@ -434,56 +431,41 @@ func _on_reset_password_pressed() -> void:
 		Log.trace("Welcome: Ignoring a reset while a request is already in flight")
 		return
 
-	var email: String = identifier_field.text.strip_edges()
-	if PhoneNumbers.looks_like_phone(email):
-		_open_phone_reset(email)
-		return
-	Log.info("Welcome: Password reset requested for %s" % Log.mask_email(email))
-	_set_request_in_flight(true)
-	reset_password_button.disabled = true
-	var response: Dictionary = await ServerManager.reset_password(email)
-	if response.code != 200:
-		Log.warn("Welcome: Password reset failed with code %d" % response.code)
-		login_error.text = "RESET_PASSWORD_FAILED"
-		login_error.show()
-		_end_request()
-		return
-	Log.info("Welcome: Password reset accepted")
-	login_error.text = "CHECK_YOUR_EMAIL"
-	login_error.show()
-	# The button stays disabled: the mail has been sent, and asking again would
-	# only send another. The switch does not: nothing is outstanding any more.
-	_set_request_in_flight(false)
+	_open_password_reset(identifier_field.text.strip_edges())
 
 
-## Puts the reset by code in place of the login form, for `phone`.
-func _open_phone_reset(phone: String) -> void:
-	Log.info("Welcome: Password reset by code requested for %s" % Log.mask_phone(phone))
+## Puts the ways to a new password in place of the login form, for `identifier`.
+func _open_password_reset(identifier: String) -> void:
+	Log.info("Welcome: Password reset opened for %s" % Log.mask_identifier(identifier))
 	_hide_login_error()
 	login_panel.hide()
 	next_button.hide()
 	guest_button.hide()
-	toggle.disabled = true
+	# Neither says anything about a password, and the panel needs the room.
+	toggle.hide()
+	subtitle.hide()
 	# The panel has its own buttons: the column gets the strip Next stood in.
 	footer_room.add_theme_constant_override("margin_bottom", 0)
-	phone_reset_panel.open_for(phone, login_region())
+	password_reset_panel.open_for(identifier, login_region())
 
 
-func _close_phone_reset() -> void:
-	phone_reset_panel.hide()
-	toggle.disabled = false
+func _close_password_reset() -> void:
+	password_reset_panel.hide()
+	toggle.show()
+	subtitle.show()
 	_show_tab(LOGIN_TAB)
 
 
 ## Every device of the account was signed out with the change, this one included:
 ## signing in with the new password is what is left to do.
-func _on_phone_password_changed() -> void:
-	Log.info("Welcome: Password changed with a code")
-	_close_phone_reset()
+func _on_password_changed(message: String) -> void:
+	Log.info("Welcome: Password changed")
+	_close_password_reset()
 	password_field.text = ""
-	login_error.text = "PASSWORD_CHANGED_SIGN_IN"
+	login_error.text = message
 	login_error.show()
-	displayed_error_key = "PASSWORD_CHANGED_SIGN_IN"
+	displayed_error_key = message
+	_scroll_to_login_error()
 
 
 # --- Guest -------------------------------------------------------------------
