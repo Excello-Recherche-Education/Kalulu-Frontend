@@ -160,7 +160,9 @@ func _find_stimuli_and_distractions() -> void:
 func _start() -> void:
 	super()
 	if _is_boss_session() and _boss_session_index == -1:
-		_boss_session_index = UserDataManager.start_boss_session(int(Time.get_unix_time_from_system()))
+		# The lesson the boss guards, which the server keeps with the session.
+		var guarded_lesson: int = int(gardens_data.get("boss_gate_lesson", lesson_nb))
+		_boss_session_index = UserDataManager.start_boss_session(int(Time.get_unix_time_from_system()), guarded_lesson)
 	sun_tween = create_tween()
 	sun_tween.tween_property(path_follow, "progress_ratio", 1, game_duration)
 	sun_tween.finished.connect(_on_time_out)

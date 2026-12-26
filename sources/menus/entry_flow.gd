@@ -85,6 +85,8 @@ static func scene_for(signed_in: bool) -> String:
 
 ## The screen to open once the greeting is done, or skipped.
 static func scene_after_greeting() -> String:
+	if has_connection_token() and UserDataManager.is_researcher():
+		return Research.HOME_SCENE_PATH
 	return scene_for(has_connection_token())
 
 
@@ -106,6 +108,9 @@ static func device_scene() -> String:
 ## An empty answer means every destination would bounce straight back, and the
 ## caller has to stay where it is instead.
 static func scene_when_offline() -> String:
+	if has_connection_token() and UserDataManager.is_researcher():
+		# The research home needs no pack: it is always somewhere to go.
+		return Research.HOME_SCENE_PATH
 	return scene_when_offline_for(has_connection_token(), Database.is_open)
 
 

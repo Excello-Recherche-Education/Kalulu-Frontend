@@ -1,0 +1,48 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://sources/menus/account/recovery_code_view.gd" id="1_view"]
+[ext_resource type="Script" uid="uid://butr2cginorsi" path="res://sources/ui/fitted_button.gd" id="2_fitted"]
+
+[node name="RecoveryCodeView" type="PanelContainer"]
+theme_type_variation = &"Card"
+script = ExtResource("1_view")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 2
+theme_override_constants/margin_left = 80
+theme_override_constants/margin_top = 42
+theme_override_constants/margin_right = 80
+theme_override_constants/margin_bottom = 42
+
+[node name="Body" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 28
+
+[node name="RecoveryCodeHeading" type="Label" parent="Margin/Body"]
+layout_mode = 2
+theme_type_variation = &"CardHeading"
+text = "RECOVERY_CODE_YOURS"
+autowrap_mode = 3
+
+[node name="RecoveryCodeLabel" type="Label" parent="Margin/Body"]
+unique_name_in_owner = true
+auto_translate_mode = 2
+layout_mode = 2
+theme_type_variation = &"CardHeading"
+theme_override_font_sizes/font_size = 96
+horizontal_alignment = 1
+
+[node name="RecoveryCodeInfo" type="Label" parent="Margin/Body"]
+layout_mode = 2
+theme_type_variation = &"CardBody"
+text = "RECOVERY_CODE_KEEP_INFO"
+autowrap_mode = 3
+
+[node name="RecoveryCodeKeptButton" type="Button" parent="Margin/Body"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(820, 140)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_type_variation = &"PrimaryButton"
+text = "RECOVERY_CODE_KEPT"
+script = ExtResource("2_fitted")

@@ -12,6 +12,15 @@ const SIGN_UP_TAB: int = 1
 var welcome: Control
 
 
+## Stands in for the server when a reset opens: it offers a phone number nothing.
+class ResetApi:
+	extends RefCounted
+
+
+	func reset_options(_phone: String, _region: String, _language: String) -> Dictionary:
+		return {"code": 200, "body": {"whatsapp": null, "sms": false}}
+
+
 func before_each() -> void:
 	welcome = (load(WELCOME_SCENE) as PackedScene).instantiate()
 	add_child_autofree(welcome)
@@ -61,27 +70,27 @@ func test_the_sign_up_tab_has_no_next_button() -> void:
 
 
 func test_the_credential_fields_are_validated() -> void:
-	assert_eq(welcome.email_field.rules.size(), 2, "email should be required and well formed")
+	assert_eq(welcome.identifier_field.rules.size(), 2, "email should be required and well formed")
 	assert_eq(welcome.password_field.rules.size(), 1, "password should be required")
 
 	var passed: bool = welcome.login_panel.validate()
 
 	assert_false(passed, "an empty form should not validate")
-	assert_true(welcome.email_field.error_label.visible, "the email field should say why")
+	assert_true(welcome.identifier_field.error_label.visible, "the email field should say why")
 
 
 func test_a_well_formed_login_validates() -> void:
-	welcome.email_field.text = "teacher@example.org"
+	welcome.identifier_field.text = "teacher@example.org"
 	welcome.password_field.text = "a-password"
 
 	assert_true(welcome.login_panel.validate(), "a filled, valid form should pass")
-	assert_false(welcome.email_field.error_label.visible)
+	assert_false(welcome.identifier_field.error_label.visible)
 	assert_false(welcome.password_field.error_label.visible)
 
 
 func test_the_password_field_starts_masked() -> void:
 	assert_true(welcome.password_field.is_masked(), "a password should not be readable")
-	assert_false(welcome.email_field.is_masked(), "the email is not a secret")
+	assert_false(welcome.identifier_field.is_masked(), "the email is not a secret")
 
 
 func test_the_language_field_lists_the_supported_locales() -> void:
@@ -138,11 +147,96 @@ func test_forgot_password_is_hidden_until_a_login_fails() -> void:
 
 
 func test_a_wrong_password_offers_a_reset() -> void:
+	welcome.identifier_field.text = "teacher@example.org"
 	welcome._show_login_error("LOGIN_WRONG_PASSWORD")
 
 	assert_true(welcome.reset_password_button.visible,
 		"a wrong password is the failure a reset fixes")
 	assert_false(welcome.reset_password_button.disabled)
+
+
+func test_wrong_credentials_offer_a_reset_by_email() -> void:
+	# The server answers an unknown account and a wrong password alike now, and the
+	# reset answers the same whether the account exists or not.
+	welcome.identifier_field.text = "teacher@example.org"
+	welcome._show_login_error("LOGIN_INVALID_CREDENTIALS")
+	assert_true(welcome.reset_password_button.visible)
+	welcome.identifier_field.text = "06 12 34 56 78"
+	welcome._show_login_error("LOGIN_INVALID_CREDENTIALS")
+	assert_true(welcome.reset_password_button.visible, "a phone account resets with a code")
+
+
+func test_a_reset_opens_the_ways_back_in_place_of_the_form() -> void:
+	AccountApi.override = ResetApi.new()
+	for typed: String in ["06 12 34 56 78", "teacher@example.org"]:
+		welcome.identifier_field.text = typed
+		welcome._show_login_error("LOGIN_INVALID_CREDENTIALS")
+		welcome._on_reset_password_pressed()
+		assert_true(welcome.password_reset_panel.visible)
+		assert_false(welcome.login_panel.visible)
+		assert_false(welcome.next_button.visible)
+		assert_eq(welcome.password_reset_panel.identifier, typed)
+		assert_eq(welcome.password_reset_panel.stage, PasswordResetPanel.Stage.WAYS)
+		welcome.password_reset_panel.cancelled.emit()
+		assert_false(welcome.password_reset_panel.visible)
+		assert_true(welcome.login_panel.visible, "back to the form, as it was")
+	AccountApi.override = null
+
+
+func test_a_changed_password_asks_for_a_sign_in_with_it() -> void:
+	AccountApi.override = ResetApi.new()
+	welcome.identifier_field.text = "06 12 34 56 78"
+	welcome.password_field.text = "the-old-one"
+	welcome._on_reset_password_pressed()
+	welcome.password_reset_panel.password_changed.emit("PASSWORD_CHANGED_SIGN_IN")
+	assert_true(welcome.login_panel.visible)
+	assert_eq(welcome.password_field.text, "")
+	assert_eq(welcome.login_error.text, "PASSWORD_CHANGED_SIGN_IN")
+	AccountApi.override = null
+
+
+func test_a_session_ended_by_the_server_is_explained() -> void:
+	UserDataManager.session_lost = true
+	var screen: Welcome = (load(WELCOME_SCENE) as PackedScene).instantiate()
+	add_child_autofree(screen)
+	await get_tree().process_frame
+	assert_eq(screen.login_error.text, "DISCONNECTED_ERROR")
+	assert_false(UserDataManager.session_lost, "said once")
+
+
+func test_a_phone_number_without_its_plus_asks_for_a_country() -> void:
+	assert_false(welcome.country_field.visible, "nothing to ask before anything is typed")
+	welcome.identifier_field.input.text = "06 12 34 56 78"
+	welcome.identifier_field.input.text_changed.emit("06 12 34 56 78")
+	assert_true(welcome.country_field.visible)
+	welcome.country_field.select_region("FR")
+	assert_eq(welcome.login_region(), "FR")
+	welcome.identifier_field.input.text = "+33 6 12 34 56 78"
+	welcome.identifier_field.input.text_changed.emit("+33 6 12 34 56 78")
+	assert_false(welcome.country_field.visible, "the number carries its country")
+	assert_eq(welcome.login_region(), "")
+	welcome.identifier_field.input.text = "teacher@example.org"
+	welcome.identifier_field.input.text_changed.emit("teacher@example.org")
+	assert_false(welcome.country_field.visible, "an email needs none")
+
+
+func test_the_identifier_takes_an_email_or_a_phone_number() -> void:
+	welcome.password_field.text = "a-password"
+	for good: String in ["teacher@example.org", "06 12 34 56 78", "+54 9 11 2345-6789"]:
+		welcome.identifier_field.text = good
+		assert_true(welcome.login_panel.validate(), "%s is an identifier" % good)
+	for bad: String in ["teacher", "12-34", "06 12 34 56 78 aa"]:
+		welcome.identifier_field.text = bad
+		assert_false(welcome.login_panel.validate(), "%s is not" % bad)
+
+
+func test_too_many_attempts_says_how_long_to_wait() -> void:
+	assert_eq(ServerManagerClass.minutes_to_wait({"retry_after": 840}), 14)
+	assert_eq(ServerManagerClass.minutes_to_wait({"retry_after": 5}), 1)
+	assert_eq(ServerManagerClass.minutes_to_wait({}), 1)
+	welcome.retry_minutes = 14
+	welcome._show_login_error("LOGIN_TOO_MANY_ATTEMPTS")
+	assert_string_contains(welcome.login_error.text, "14")
 
 
 func test_a_failure_message_is_scrolled_into_view() -> void:
@@ -317,8 +411,8 @@ func test_other_failures_do_not_offer_a_reset() -> void:
 func test_editing_the_form_withdraws_the_reset_offer() -> void:
 	welcome._show_login_error("LOGIN_WRONG_PASSWORD")
 
-	welcome.email_field.input.text = "someone@example.org"
-	welcome.email_field.input.text_changed.emit("someone@example.org")
+	welcome.identifier_field.input.text = "someone@example.org"
+	welcome.identifier_field.input.text_changed.emit("someone@example.org")
 
 	assert_false(welcome.login_error.visible, "the stale error should go")
 	assert_false(welcome.reset_password_button.visible,
@@ -427,7 +521,7 @@ func test_the_password_field_stays_usable_while_a_login_runs() -> void:
 
 
 func test_a_second_submit_is_ignored_while_a_login_is_in_flight() -> void:
-	welcome.email_field.text = "teacher@example.org"
+	welcome.identifier_field.text = "teacher@example.org"
 	welcome.password_field.text = "aValidPassword1"
 	welcome.request_in_flight = true
 
@@ -439,7 +533,7 @@ func test_a_second_submit_is_ignored_while_a_login_is_in_flight() -> void:
 
 func test_the_button_and_enter_share_the_guard() -> void:
 	# They are the same path: Enter calls the button's handler.
-	welcome.email_field.text = "teacher@example.org"
+	welcome.identifier_field.text = "teacher@example.org"
 	welcome.password_field.text = "aValidPassword1"
 	welcome.request_in_flight = true
 
@@ -456,15 +550,12 @@ func test_a_reset_is_ignored_while_a_request_is_in_flight() -> void:
 
 	welcome._on_reset_password_pressed()
 
-	assert_false(welcome.reset_password_button.disabled,
+	assert_false(welcome.password_reset_panel.visible,
 		"the reset should not have started either")
 
 
 func test_finishing_a_request_makes_the_screen_usable_again() -> void:
 	# A refused login has to be retryable, or one wrong password locks the screen.
-	# Regression: this restored only Next, so a reset that failed on a transient
-	# network error left "Forgot password?" on screen and permanently dead -- until
-	# another failed login happened to re-enable it.
 	welcome.request_in_flight = true
 	welcome.next_button.disabled = true
 	welcome.reset_password_button.disabled = true
@@ -508,13 +599,3 @@ func test_the_switch_comes_back_when_the_request_ends() -> void:
 	assert_false(welcome.request_in_flight)
 	assert_false(welcome.toggle.disabled, "the switch should open again")
 	assert_false(welcome.next_button.disabled, "and so should the action")
-
-
-func test_the_switch_comes_back_after_a_password_reset_too() -> void:
-	# The reset's success path does not go through _end_request, because its button
-	# deliberately stays disabled -- but nothing is outstanding, so the switch opens.
-	welcome._set_request_in_flight(true)
-
-	welcome._set_request_in_flight(false)
-
-	assert_false(welcome.toggle.disabled)

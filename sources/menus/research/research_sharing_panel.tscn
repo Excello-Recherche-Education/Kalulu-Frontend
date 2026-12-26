@@ -1,0 +1,246 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://728sdl62qfeq" path="res://sources/menus/research/research_sharing_panel.gd" id="1_panel"]
+[ext_resource type="Script" uid="uid://butr2cginorsi" path="res://sources/ui/fitted_button.gd" id="2_fitted"]
+[ext_resource type="PackedScene" uid="uid://bhdh5xfyauss0" path="res://sources/ui/popup.tscn" id="3_popup"]
+
+[node name="ResearchSharingPanel" type="VBoxContainer"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 40
+script = ExtResource("1_panel")
+
+[node name="DisclaimerBanner" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="DisclaimerLabel" type="Label" parent="DisclaimerBanner"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CardLabel"
+text = "RESEARCH_TEACHER_DISCLAIMER"
+autowrap_mode = 3
+
+[node name="CodeCard" type="PanelContainer" parent="."]
+layout_mode = 2
+theme_type_variation = &"Card"
+
+[node name="Margin" type="MarginContainer" parent="CodeCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 80
+theme_override_constants/margin_top = 42
+theme_override_constants/margin_right = 80
+theme_override_constants/margin_bottom = 42
+
+[node name="Body" type="VBoxContainer" parent="CodeCard/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="CodeHeading" type="Label" parent="CodeCard/Margin/Body"]
+layout_mode = 2
+theme_type_variation = &"CardHeading"
+text = "RESEARCH_YOUR_CODE"
+autowrap_mode = 3
+
+[node name="CodeRow" type="HBoxContainer" parent="CodeCard/Margin/Body"]
+layout_mode = 2
+theme_override_constants/separation = 40
+
+[node name="CodeLabel" type="Label" parent="CodeCard/Margin/Body/CodeRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"PanelTitle"
+text = "–"
+
+[node name="RegenerateButton" type="Button" parent="CodeCard/Margin/Body/CodeRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(520, 110)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"CardSecondaryButton"
+text = "RESEARCH_NEW_CODE"
+script = ExtResource("2_fitted")
+
+[node name="CodeInfoLabel" type="Label" parent="CodeCard/Margin/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CardLabel"
+autowrap_mode = 3
+
+[node name="EnterCard" type="PanelContainer" parent="."]
+layout_mode = 2
+theme_type_variation = &"Card"
+
+[node name="Margin" type="MarginContainer" parent="EnterCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 80
+theme_override_constants/margin_top = 42
+theme_override_constants/margin_right = 80
+theme_override_constants/margin_bottom = 42
+
+[node name="Body" type="VBoxContainer" parent="EnterCard/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="EnterHeading" type="Label" parent="EnterCard/Margin/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CardHeading"
+autowrap_mode = 3
+
+[node name="EnterInfoLabel" type="Label" parent="EnterCard/Margin/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CardLabel"
+autowrap_mode = 3
+
+[node name="EnterRow" type="HBoxContainer" parent="EnterCard/Margin/Body"]
+layout_mode = 2
+theme_override_constants/separation = 40
+
+[node name="CodeField" type="LineEdit" parent="EnterCard/Margin/Body/EnterRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 140)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"FieldSubtle"
+placeholder_text = "RESEARCH_CODE_PLACEHOLDER"
+max_length = 12
+virtual_keyboard_type = 2
+
+[node name="SendButton" type="Button" parent="EnterCard/Margin/Body/EnterRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(440, 140)
+layout_mode = 2
+theme_type_variation = &"PrimaryButton"
+text = "RESEARCH_SEND_REQUEST"
+script = ExtResource("2_fitted")
+
+[node name="MessageField" type="LineEdit" parent="EnterCard/Margin/Body"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 140)
+layout_mode = 2
+theme_type_variation = &"FieldSubtle"
+placeholder_text = "RESEARCH_MESSAGE_PLACEHOLDER"
+max_length = 200
+
+[node name="EnterResultLabel" type="Label" parent="EnterCard/Margin/Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"CardLabel"
+autowrap_mode = 3
+
+[node name="ListsCard" type="PanelContainer" parent="."]
+layout_mode = 2
+theme_type_variation = &"Card"
+
+[node name="Margin" type="MarginContainer" parent="ListsCard"]
+layout_mode = 2
+theme_override_constants/margin_left = 80
+theme_override_constants/margin_top = 42
+theme_override_constants/margin_right = 80
+theme_override_constants/margin_bottom = 42
+
+[node name="Body" type="VBoxContainer" parent="ListsCard/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 48
+
+[node name="StatusLabel" type="Label" parent="ListsCard/Margin/Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"CardLabel"
+theme_override_colors/font_color = Color(1, 0.2, 0.203922, 1)
+autowrap_mode = 3
+
+[node name="IncomingSection" type="VBoxContainer" parent="ListsCard/Margin/Body"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="IncomingHeading" type="Label" parent="ListsCard/Margin/Body/IncomingSection"]
+layout_mode = 2
+theme_type_variation = &"CardHeading"
+text = "RESEARCH_INCOMING"
+autowrap_mode = 3
+
+[node name="IncomingEmptyLabel" type="Label" parent="ListsCard/Margin/Body/IncomingSection"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CardLabel"
+text = "RESEARCH_NOTHING_INCOMING"
+autowrap_mode = 3
+
+[node name="IncomingList" type="VBoxContainer" parent="ListsCard/Margin/Body/IncomingSection"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="OutgoingSection" type="VBoxContainer" parent="ListsCard/Margin/Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="OutgoingHeading" type="Label" parent="ListsCard/Margin/Body/OutgoingSection"]
+layout_mode = 2
+theme_type_variation = &"CardHeading"
+text = "RESEARCH_OUTGOING"
+autowrap_mode = 3
+
+[node name="OutgoingList" type="VBoxContainer" parent="ListsCard/Margin/Body/OutgoingSection"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="ActiveSection" type="VBoxContainer" parent="ListsCard/Margin/Body"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="ActiveHeading" type="Label" parent="ListsCard/Margin/Body/ActiveSection"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CardHeading"
+autowrap_mode = 3
+
+[node name="ActiveEmptyLabel" type="Label" parent="ListsCard/Margin/Body/ActiveSection"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CardLabel"
+autowrap_mode = 3
+
+[node name="ActiveList" type="VBoxContainer" parent="ListsCard/Margin/Body/ActiveSection"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="PastSection" type="VBoxContainer" parent="ListsCard/Margin/Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="PastHeading" type="Label" parent="ListsCard/Margin/Body/PastSection"]
+layout_mode = 2
+theme_type_variation = &"CardHeading"
+text = "RESEARCH_PAST"
+autowrap_mode = 3
+
+[node name="PastList" type="VBoxContainer" parent="ListsCard/Margin/Body/PastSection"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="RegeneratePopup" parent="." instance=ExtResource("3_popup")]
+unique_name_in_owner = true
+title_text = "RESEARCH_NEW_CODE"
+content_text = "RESEARCH_NEW_CODE_POPUP"
+
+[node name="EndSharePopup" parent="." instance=ExtResource("3_popup")]
+unique_name_in_owner = true
+
+[connection signal="pressed" from="CodeCard/Margin/Body/CodeRow/RegenerateButton" to="." method="_on_regenerate_button_pressed"]
+[connection signal="pressed" from="EnterCard/Margin/Body/EnterRow/SendButton" to="." method="_on_send_button_pressed"]
+[connection signal="accepted" from="RegeneratePopup" to="." method="_on_regenerate_popup_accepted"]
+[connection signal="accepted" from="EndSharePopup" to="." method="_on_end_share_popup_accepted"]

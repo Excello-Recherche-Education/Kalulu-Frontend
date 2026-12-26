@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3 uid="uid://cwyqhwjbxk8m3"]
+[gd_scene load_steps=17 format=3 uid="uid://cwyqhwjbxk8m3"]
 
 [ext_resource type="Script" uid="uid://dd73v8cop032e" path="res://sources/menus/welcome/welcome.gd" id="1_welcome"]
 [ext_resource type="Theme" uid="uid://dgm2dtg03o4y8" path="res://resources/themes/menu_theme.tres" id="2_theme"]
@@ -13,6 +13,9 @@
 [ext_resource type="PackedScene" path="res://sources/ui/server_warning.tscn" id="11_server"]
 [ext_resource type="PackedScene" path="res://sources/ui/update_notice.tscn" id="12_update"]
 [ext_resource type="PackedScene" uid="uid://bhdh5xfyauss0" path="res://sources/ui/popup.tscn" id="12_popup"]
+[ext_resource type="Script" uid="uid://d11s766w1iisy" path="res://sources/ui/phone_country_field.gd" id="13_country"]
+[ext_resource type="PackedScene" path="res://sources/menus/welcome/password_reset_panel.tscn" id="14_reset"]
+[ext_resource type="PackedScene" path="res://sources/menus/account/consent_overlay.tscn" id="20_consent"]
 
 [node name="Welcome" type="Control"]
 layout_mode = 3
@@ -70,6 +73,7 @@ layout_mode = 2
 size_flags_horizontal = 4
 
 [node name="Subtitle" type="Label" parent="KeyboardSpacer/FooterRoom/Scroll/Content"]
+unique_name_in_owner = true
 layout_mode = 2
 text = "GET_STARTED_NOW"
 horizontal_alignment = 1
@@ -95,11 +99,17 @@ custom_minimum_size = Vector2(1250, 0)
 layout_mode = 2
 script = ExtResource("8_language")
 
-[node name="EmailField" parent="KeyboardSpacer/FooterRoom/Scroll/Content/LoginPanel" instance=ExtResource("5_field")]
+[node name="IdentifierField" parent="KeyboardSpacer/FooterRoom/Scroll/Content/LoginPanel" instance=ExtResource("5_field")]
 unique_name_in_owner = true
 layout_mode = 2
-placeholder = "EMAIL"
-keyboard_type = 5
+placeholder = "EMAIL_OR_PHONE"
+
+[node name="CountryField" type="OptionButton" parent="KeyboardSpacer/FooterRoom/Scroll/Content/LoginPanel"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(1250, 0)
+layout_mode = 2
+script = ExtResource("13_country")
 
 [node name="PasswordField" parent="KeyboardSpacer/FooterRoom/Scroll/Content/LoginPanel" instance=ExtResource("5_field")]
 unique_name_in_owner = true
@@ -142,6 +152,11 @@ unique_name_in_owner = true
 visible = false
 layout_mode = 2
 size_flags_horizontal = 4
+
+[node name="PasswordResetPanel" parent="KeyboardSpacer/FooterRoom/Scroll/Content" instance=ExtResource("14_reset")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
 
 [node name="SignUpPanel" type="VBoxContainer" parent="KeyboardSpacer/FooterRoom/Scroll/Content"]
 unique_name_in_owner = true
@@ -211,3 +226,7 @@ unique_name_in_owner = true
 title_text = "GUEST_ACCOUNT"
 content_text = "GUEST_ACCOUNT_POPUP"
 confirm_text_override = "GUEST_ACCOUNT_CONFIRM"
+
+[node name="ConsentOverlay" parent="." instance=ExtResource("20_consent")]
+unique_name_in_owner = true
+layout_mode = 1
