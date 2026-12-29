@@ -91,7 +91,7 @@ func _check_internet() -> bool:
 ## once. Returns false when the synchronization must stop: reading the server's
 ## languages back before they reached it would put every student on the account's.
 ##
-## A refusal (4xx) is not retried: the student then takes the server's language, and
+## A refusal of the language itself is not retried: the student then takes the server's language, and
 ## their saves in this one stay on the device for when the educator puts them back.
 func _send_student_languages() -> bool:
 	var settings: TeacherSettings = UserDataManager.teacher_settings
@@ -104,7 +104,7 @@ func _send_student_languages() -> bool:
 		var res: Dictionary = await (ServerManager as ServerManagerClass).set_student_language(student_data.code, locale)
 		if res.code == 200:
 			continue
-		if res.code == 0 or res.code >= 500:
+		if is_to_try_again(res.code as int):
 			Log.warn("UserDatabaseSynchronizer: Cannot send student %d's language yet (code %d). Canceling synchronization." % [student_data.code, res.code])
 			set_loading_bar_text("SYNCHRONIZATION_ERROR_NO_SERVER")
 			stop_sync()
@@ -113,6 +113,12 @@ func _send_student_languages() -> bool:
 	settings.student_languages_to_send = false
 	UserDataManager.save_teacher_settings()
 	return true
+
+
+## Whether `code` says nothing about what was sent, only that now is not the time: no
+## answer, a session to sign in again, too many requests, or a server in trouble.
+static func is_to_try_again(code: int) -> bool:
+	return code in [0, 401, 408, 429] or code >= 500
 
 
 func _pull_timestamps() -> Dictionary:

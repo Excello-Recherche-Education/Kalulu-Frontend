@@ -322,7 +322,7 @@ func update_student_name(student_code: int, student_name: String) -> void:
 		for student_data: StudentData in device_students:
 			if student_data.code == student_code:
 				student_data.name = student_name
-				Log.trace("TeacherSettings: Updated student code " + str(student_code) + ": new name is " + student_name)
+				Log.trace("TeacherSettings: Updated the name of student code " + str(student_code))
 				student_data.last_modified = Time.get_datetime_string_from_system(true)
 				UserDataManager.save_all()
 				return
