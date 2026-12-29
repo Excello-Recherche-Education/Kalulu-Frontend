@@ -173,14 +173,24 @@ func test_a_server_without_languages_is_read_as_the_current_language() -> void:
 
 
 func test_the_server_s_language_of_a_student_is_taken() -> void:
-	var changed: bool = synchronizer._adopt_server_locales({"students": [
+	var changed: bool = synchronizer._adopt_server_settings({"students": [
 		{"code": 123, "locale": "es_AR"}, {"code": 124, "locale": "xx_XX"}]})
 	assert_true(changed)
 	assert_eq(UserDataManager.teacher_settings.get_student_locale(123), "es_AR")
 	assert_eq(UserDataManager.teacher_settings.get_student_locale(124), PACK_B,
 			"a language Kalulu has not is not taken")
-	assert_false(synchronizer._adopt_server_locales({"students": [{"code": 123, "locale": "es_AR"}]}),
+	assert_false(synchronizer._adopt_server_settings({"students": [{"code": 123, "locale": "es_AR"}]}),
 			"nothing to save the second time")
+	_accept_warnings()
+
+
+func test_the_research_box_ticked_elsewhere_is_taken_whatever_the_times() -> void:
+	var student: StudentData = UserDataManager.teacher_settings.get_student_with_code(123)
+	var before: String = student.last_modified
+	assert_true(synchronizer._adopt_server_settings({"students": [{"code": 123, "research_shared": false}]}))
+	assert_false(student.research_shared)
+	assert_eq(student.last_modified, before)
+	assert_false(synchronizer._adopt_server_settings({"students": [{"code": 123}]}), "an older server says nothing")
 	_accept_warnings()
 
 #endregion

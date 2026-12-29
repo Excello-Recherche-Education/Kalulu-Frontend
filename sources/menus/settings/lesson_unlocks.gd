@@ -316,10 +316,7 @@ func _on_research_shared_check_pressed() -> void:
 			if UserDataManager.teacher_settings else null
 	if student_data:
 		student_data.research_shared = body.get("research_shared", shared) == true
-		# The server moved the student's timestamp: the next synchronization finds
-		# the profile as it is, rather than pushing an older one back.
-		if body.get("updated_at") is String:
-			student_data.last_modified = body.updated_at
+		# The profile's own time stays: a new name may still have to go up.
 		UserDataManager.save_teacher_settings()
 	Log.info("LessonUnlocks: Student %d %s researchers" % [code, "shared with" if shared else "kept from"])
 

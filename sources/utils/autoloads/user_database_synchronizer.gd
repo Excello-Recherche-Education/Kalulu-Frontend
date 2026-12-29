@@ -212,12 +212,13 @@ static func _is_known_locale(locale: String) -> bool:
 	return UserDataManagerClass.is_locale_code(locale)
 
 
-## Gives each student of this device the language the server has for them.
+## Gives each student of this device the language and the "shared with researchers" box
+## the server has for them.
 ##
-## The server's is the only one that counts: it changes through /set_student_language
-## alone, which the settings call before changing a student's language here. Returns
-## whether anything changed, so the settings get saved.
-func _adopt_server_locales(response_body: Dictionary) -> bool:
+## The server's are the only ones that count: each changes through a route of its own,
+## which the settings call before changing it here, and which leaves the time of the
+## profile alone. Returns whether anything changed, so the settings get saved.
+func _adopt_server_settings(response_body: Dictionary) -> bool:
 	var changed: bool = false
 	var students: Variant = response_body.get("students")
 	if not (students is Array):
@@ -226,11 +227,16 @@ func _adopt_server_locales(response_body: Dictionary) -> bool:
 		if not (item is Dictionary):
 			continue
 		var student_dic: Dictionary = item
-		var locale: String = TeacherSettings._valid_locale(student_dic.get("locale"))
-		if locale.is_empty() or not student_dic.has("code"):
+		if not student_dic.has("code"):
 			continue
 		var student_data: StudentData = UserDataManager.teacher_settings.get_student_with_code(int(student_dic.code))
-		if student_data != null and student_data.locale != locale:
+		if student_data == null:
+			continue
+		if student_dic.get("research_shared") is bool and student_data.research_shared != student_dic.research_shared:
+			student_data.research_shared = student_dic.research_shared
+			changed = true
+		var locale: String = TeacherSettings._valid_locale(student_dic.get("locale"))
+		if not locale.is_empty() and student_data.locale != locale:
 			Log.info("UserDatabaseSynchronizer: Student %d plays in %s, from the server" % [student_data.code, locale])
 			student_data.locale = locale
 			changed = true
@@ -904,7 +910,7 @@ func synchronize() -> void:
 		Log.trace("UserDatabaseSynchronizer: User data timestamp is the same in local and on server. No synchronization necessary")
 	if not synchronizing:
 		return
-	var locales_changed: bool = _adopt_server_locales(response_body)
+	var settings_changed: bool = _adopt_server_settings(response_body)
 	var need_update_students: Dictionary[int, Dictionary] = _determine_students_update(response_body, need_update_user)
 	if not synchronizing:
 		return
@@ -919,7 +925,7 @@ func synchronize() -> void:
 		_apply_server_response(server_response)
 
 	await set_loading_bar_progression(99.0)
-	if message_to_server.keys().size() > 0 or locales_changed:
+	if message_to_server.keys().size() > 0 or settings_changed:
 		UserDataManager._save_device_settings()
 		UserDataManager.save_teacher_settings()
 	stop_sync(true)

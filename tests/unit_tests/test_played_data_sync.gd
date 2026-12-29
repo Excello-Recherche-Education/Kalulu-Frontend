@@ -391,6 +391,22 @@ func test_a_minigame_newer_here_survives_the_server_s_answer() -> void:
 	assert_eq(difficulty.get_difficulty("crabs"), 0, "this device's was newer")
 
 
+func test_a_minigame_played_earlier_here_still_reaches_the_other_device() -> void:
+	# Played here before the server's latest, and never sent.
+	var difficulty: UserDifficulty = UserDifficulty.new()
+	for minigame_name: String in ["crabs", "frog"]:
+		difficulty.add_game(minigame_name, true)
+	(difficulty.minigames_histories["crabs"] as UserMinigameHistory).last_modified = "2026-12-20T10:00:00"
+	(difficulty.minigames_histories["frog"] as UserMinigameHistory).last_modified = "2026-12-20T09:00:00"
+	var server: Dictionary = {"jellyfish": {"difficulty": 3, "history": "1", "updated_at": "2026-12-20T10:20:00"}}
+	assert_true(difficulty.merge_from_server(server, "2026-12-20T10:20:00"))
+	assert_eq(difficulty.last_modified, "2026-12-20T10:20:01", "later than what the other device knows")
+	var minigames: Dictionary = difficulty.payload(10).minigames
+	assert_eq(minigames.crabs.updated_at, "2026-12-20T10:20:01")
+	assert_eq(minigames.frog.updated_at, "2026-12-20T09:00:00", "one is enough, the others keep their time")
+	assert_eq(minigames.jellyfish.updated_at, "2026-12-20T10:20:00")
+
+
 func test_a_difficulty_from_before_its_time_was_kept_gets_its_file_s() -> void:
 	var difficulty: UserDifficulty = UserDifficulty.new()
 	difficulty.add_game("frog", true)

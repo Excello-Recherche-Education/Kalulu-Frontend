@@ -457,11 +457,12 @@ func test_unticking_tells_the_server_first() -> void:
 			"body": {"code": 124, "research_shared": false, "updated_at": "2026-12-22T09:00:00"}}
 	var unlocks: LessonUnlocks = _unlocks(_teacher())
 	unlocks.research_shared_check.button_pressed = false
+	var student: StudentData = UserDataManager.teacher_settings.get_student_with_code(124)
+	student.last_modified = "2026-12-22T10:00:00"
 	await unlocks._on_research_shared_check_pressed()
 	assert_has(fake.calls, "set_student_research_sharing:124:false")
-	var student: StudentData = UserDataManager.teacher_settings.get_student_with_code(124)
 	assert_false(student.research_shared)
-	assert_eq(student.last_modified, "2026-12-22T09:00:00", "the server's stamp, so the next sync agrees")
+	assert_eq(student.last_modified, "2026-12-22T10:00:00", "a new name not sent yet still goes up")
 	_accept_warnings()
 
 
