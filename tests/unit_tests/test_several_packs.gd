@@ -90,3 +90,12 @@ func test_unless_a_student_is_waiting_for_that_pack() -> void:
 	PackageDownloader.required_language = "es_AR"
 	assert_true(downloader._failure_matters(),
 			"a student who cannot log in without it has to be told why")
+
+
+func test_the_pack_somebody_asked_for_is_fetched_whoever_plays_on_this_device() -> void:
+	# The educator put a student of another device on it: nobody plays in it here.
+	var settings: TeacherSettings = TeacherSettings.new()
+	settings._language = "fr_FR"
+	assert_eq(PackageDownloader.languages_to_check("fr_FR", settings, 1, "es_AR"), ["fr_FR", "es_AR"] as Array[String])
+	assert_eq(PackageDownloader.languages_to_check("fr_FR", settings, 1, "fr_FR"), ["fr_FR"] as Array[String])
+	assert_eq(PackageDownloader.languages_to_check("fr_FR", settings, 1), ["fr_FR"] as Array[String])

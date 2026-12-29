@@ -680,6 +680,9 @@ func _on_student_language_popup_accepted(new_language: String) -> void:
 			Log.error("SettingsTeacherSettings: Set student language request failed. Error code %d" % res.code)
 			change_language_error_popup.show()
 			return
+	# What was unlocked in the language they leave, first.
+	if int(lesson_unlocks.student) == code:
+		lesson_unlocks.save_changes()
 	# Saved before anything else, so the panel reloads the student in their new language.
 	if not UserDataManager.set_student_language(code, new_language):
 		change_language_error_popup.show()

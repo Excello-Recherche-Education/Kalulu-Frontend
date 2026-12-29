@@ -108,6 +108,34 @@ func test_a_student_whose_pack_is_missing_gets_a_notice_not_another_pack_s_lesso
 	_accept_warnings()
 
 
+func test_what_was_unlocked_is_kept_when_the_language_changes() -> void:
+	var folder: String = "test_language_change"
+	var real_folder: String = UserDataManager._device_settings.teacher
+	UserDataManager._device_settings.teacher = folder
+	var settings: TeacherSettings = _account()
+	(settings.students[1][0] as StudentData).locale = MISSING_PACK
+	UserDataManager.teacher_settings = settings
+	overlay = (load(SCENE) as PackedScene).instantiate()
+	add_child_autofree(overlay)
+	await get_tree().process_frame
+	overlay.device = 1
+	overlay.student = 123
+	overlay.progression = StudentProgression.new()
+	overlay._unlocks_on_open = overlay.progression.unlocks.duplicate(true)
+	var path: String = UserDataManager.get_student_dir(1, 123, MISSING_PACK).path_join("progression.tres")
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+
+	overlay.save_changes()
+	assert_false(FileAccess.file_exists(path), "nothing changed, nothing saved")
+	overlay.progression.highest_boss_defeated = 3
+	overlay.save_changes()
+	assert_true(FileAccess.file_exists(path), "saved in the language they are leaving")
+
+	UserDataManager._device_settings.teacher = real_folder
+	Utils.delete_directory_recursive("user://".path_join(folder))
+	_accept_warnings()
+
+
 func test_the_language_button_asks_the_settings_to_change_it() -> void:
 	var settings: TeacherSettings = _account()
 	(settings.students[1][2] as StudentData).locale = MISSING_PACK

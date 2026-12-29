@@ -336,22 +336,27 @@ func _on_research_shared_label_gui_input(event: InputEvent) -> void:
 #endregion
 
 func _on_back_button_pressed() -> void:
+	save_changes()
+	hide()
+
+
+## Keeps what the teacher changed here, in the language the student plays in now. Also
+## called before that language changes: the panel then loads the other language's
+## progression, and what was changed in this one would be gone.
+func save_changes() -> void:
 	if not progression:
-		hide()
 		return
 	# Only touch the timestamp when the teacher actually changed something. Note
 	# that lowering the progression is a legitimate edit: it is saved and pushed
 	# like any other, because the timestamp genuinely moves forward.
 	if progression.unlocks == _unlocks_on_open and progression.highest_boss_defeated == _highest_boss_on_open:
 		Log.trace("LessonUnlocks: Progression unchanged for student %d on device %d, nothing to save" % [student, device])
-		hide()
 		return
 	progression.last_modified = Time.get_datetime_string_from_system(true)
 	UserDataManager.save_student_progression_for_code(device, student, _student_locale(), progression)
 	Log.info("LessonUnlocks: Saved progression for student %d on device %d" % [student, device])
 	_unlocks_on_open = progression.unlocks.duplicate(true)
 	_highest_boss_on_open = progression.highest_boss_defeated
-	hide()
 
 
 func _on_delete_button_pressed() -> void:

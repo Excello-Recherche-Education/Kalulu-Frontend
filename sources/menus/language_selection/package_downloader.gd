@@ -212,7 +212,7 @@ func _start() -> void:
 		Log.trace("PackageDownloader: Using language from teacherSettings: %s" % language)
 	primary_language = language
 	languages_left = languages_to_check(language, teacher_settings,
-			UserDataManager.get_device_settings().device_id)
+			UserDataManager.get_device_settings().device_id, required_language)
 	languages_left.pop_front()
 	if not languages_left.is_empty():
 		Log.trace("PackageDownloader: Students here also play in %s" % ", ".join(languages_left))
@@ -235,12 +235,17 @@ func _start() -> void:
 
 
 ## The packs a device needs: `primary`, the account's, first, then every language
-## the students of `device` play in (every student's when `device` is 0).
-static func languages_to_check(primary: String, settings: TeacherSettings, device: int) -> Array[String]:
+## the students of `device` play in (every student's when `device` is 0), and `required`,
+## the one somebody asked for: it may be for a student of another device.
+static func languages_to_check(primary: String, settings: TeacherSettings, device: int,
+		required: String = "") -> Array[String]:
 	var languages: Array[String] = [primary]
 	if settings == null:
 		return languages
-	for locale: String in settings.get_locales_in_use(device):
+	var asked: Array[String] = settings.get_locales_in_use(device)
+	if not required.is_empty():
+		asked.append(required)
+	for locale: String in asked:
 		if not languages.has(locale) and locale in Utils.SUPPORTED_LOCALES.keys():
 			languages.append(locale)
 	return languages
