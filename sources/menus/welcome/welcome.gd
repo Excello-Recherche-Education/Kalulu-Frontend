@@ -264,11 +264,13 @@ func _show_login_error(translation_key: String) -> void:
 	login_error.show()
 	# Only offered once a login has actually failed on the password, which is the
 	# one failure a reset can fix: a network drop or a server error are not helped by
-	# resetting, and the network cases could not send the mail anyway. The server
+	# resetting, and the network cases could not send the mail anyway. Too many wrong
+	# passwords are the same failure, and a reset ends the wait. The server
 	# answers a wrong password and an unknown account alike, so both get it -- and
 	# the reset answers the same whether the account exists or not: a link by email,
 	# a code for a phone number.
-	reset_password_button.visible = translation_key in ["LOGIN_WRONG_PASSWORD", "LOGIN_INVALID_CREDENTIALS"]
+	reset_password_button.visible = translation_key in ["LOGIN_WRONG_PASSWORD", "LOGIN_INVALID_CREDENTIALS",
+			"LOGIN_TOO_MANY_ATTEMPTS"]
 	reset_password_button.disabled = false
 	displayed_error_key = translation_key
 	copy_error_button.visible = offers_copy(translation_key,

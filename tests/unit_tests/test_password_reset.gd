@@ -248,6 +248,22 @@ func test_the_questions_are_asked_one_at_a_time_and_sent_with_the_code() -> void
 	assert_signal_emitted(panel, "password_changed")
 
 
+func test_a_wrong_name_is_not_sent_again_with_the_next_code() -> void:
+	await _type_sms_code()
+	fake.answers["reset_with_code"] = [_refused(403, "WRONG_STUDENT_NAME", {"tries_left": 2}),
+			_refused(400, "INVALID_CODE"), _refused(403, "STUDENT_NAME_REQUIRED")]
+	panel.answers["student_name"] = "Tom"
+	await panel._on_change_pressed()
+	assert_eq(panel.answers, {})
+	await panel._on_change_pressed()
+	await panel._on_change_pressed()
+	assert_eq((fake.sent.back() as Array).back(), {}, "each name sent uses up one of three tries")
+	panel.answers = {"student_name": "Léa", "keep_email": false}
+	fake.answers["request_reset_code"] = [{"code": 200, "body": {"request_id": "r-2"}}]
+	await panel.request_code()
+	assert_eq(panel.answers, {}, "another code, the questions again")
+
+
 func test_no_more_tries_says_whom_to_write_to() -> void:
 	await _type_sms_code()
 	fake.answers["reset_with_code"] = [_refused(403, "STUDENT_NAME_LOCKED", {"contact_email": "person@example.org"})]

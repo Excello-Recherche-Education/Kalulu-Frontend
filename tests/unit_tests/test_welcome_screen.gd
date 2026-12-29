@@ -237,6 +237,7 @@ func test_too_many_attempts_says_how_long_to_wait() -> void:
 	welcome.retry_minutes = 14
 	welcome._show_login_error("LOGIN_TOO_MANY_ATTEMPTS")
 	assert_string_contains(welcome.login_error.text, "14")
+	assert_true(welcome.reset_password_button.visible, "somebody who forgot the password must not wait to say so")
 
 
 func test_a_failure_message_is_scrolled_into_view() -> void:

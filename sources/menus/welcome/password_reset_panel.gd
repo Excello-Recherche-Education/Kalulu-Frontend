@@ -275,6 +275,8 @@ func request_code() -> void:
 	var body: Dictionary = res.body if res.body is Dictionary else {}
 	if res.code == 200:
 		request_id = str(body.get("request_id", ""))
+		# What was answered went with the code before: the questions are asked again.
+		answers.clear()
 		resend_wait = maxf(float(body.get("retry_after", 60)), 0.0)
 		hint_wait = HINT_SECONDS
 		_show_stage(Stage.SMS_CODE)
@@ -470,9 +472,12 @@ func _ask_question(body: Dictionary) -> bool:
 		"STUDENT_NAME_REQUIRED":
 			_show_stage(Stage.STUDENT_NAME)
 		"WRONG_STUDENT_NAME":
+			# Never sent again by itself: each one sent uses up a try.
+			answers.erase("student_name")
 			_show_stage(Stage.STUDENT_NAME)
 			_show_error(tr("RESET_WRONG_STUDENT_NAME").format({"tries": int(body.get("tries_left", 0))}))
 		"STUDENT_NAME_LOCKED":
+			answers.erase("student_name")
 			_take_contact(body)
 			_show_stage(Stage.STUDENT_NAME)
 			name_button.disabled = true
