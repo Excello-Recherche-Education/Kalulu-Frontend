@@ -42,7 +42,7 @@ var _saved_settings: TeacherSettings
 func before_each() -> void:
 	fake = FakeApi.new()
 	AccountApi.override = fake
-	ConsentOverlay.offered_this_run = false
+	ConsentOverlay.offered_this_run.clear()
 	opened.clear()
 	LegalDocuments.link_opener = _open
 	var device: DeviceSettings = UserDataManager.get_device_settings()
@@ -55,7 +55,7 @@ func before_each() -> void:
 
 func after_each() -> void:
 	AccountApi.override = null
-	ConsentOverlay.offered_this_run = false
+	ConsentOverlay.offered_this_run.clear()
 	LegalDocuments.link_opener = Callable()
 	if DirAccess.dir_exists_absolute("user://".path_join(ACCOUNT_FOLDER)):
 		Utils.delete_directory_recursive("user://".path_join(ACCOUNT_FOLDER))
@@ -214,6 +214,10 @@ func test_it_is_offered_once_a_run_and_only_when_something_is_missing() -> void:
 	var overlay: ConsentOverlay = _overlay()
 	assert_true(overlay.open_for(UserDataManager.teacher_settings))
 	assert_false(ConsentOverlay.worth_offering(), "once in a run is enough")
+	UserDataManager.get_device_settings().teacher = "account_987650099"
+	assert_true(ConsentOverlay.worth_offering(), "another account has not been asked")
+	UserDataManager.get_device_settings().teacher = ACCOUNT_FOLDER
+	assert_false(ConsentOverlay.worth_offering(), "and the first one is not asked twice")
 
 
 func test_unknown_consents_list_both_documents_with_an_unticked_box() -> void:

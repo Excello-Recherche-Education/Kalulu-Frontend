@@ -125,6 +125,30 @@ func test_a_new_phone_is_sent_with_its_country() -> void:
 	assert_false(card.request_body().has("phone_region"), "a number with its + carries its own country")
 
 
+func test_a_teaching_method_not_sent_yet_survives_the_change() -> void:
+	fake.answer = {"code": 200, "body": {"email": "new@example.org", "phone": null, "last_modified": "2026-12-22T09:00:00"}}
+	var settings: TeacherSettings = UserDataManager.teacher_settings
+	settings.education_method = TeacherSettings.EducationMethod.values()[1]
+	settings.education_method_to_send = true
+	settings.last_modified = "2026-12-22T08:59:00"
+	var card: IdentifierCard = _card()
+	card._on_change_identifier_button_pressed()
+	_fill(card, "new@example.org", "new@example.org")
+	await card._on_save_identifier_button_pressed()
+	assert_eq(settings.last_modified, "2026-12-22T09:00:01", "later than the server's: the next synchronization sends it")
+	# Whatever the server answers in between carries its own, older one.
+	settings.update_from_dict({"education_method": 0, "last_modified": "2026-12-22T10:00:00"})
+	assert_eq(int(settings.education_method), 1)
+	assert_eq(settings.last_modified, "2026-12-22T10:00:01")
+	UserDatabaseSynchronizer._mark_profile_sent({"user": {"education_method": 0}})
+	assert_true(settings.education_method_to_send, "changed again since: still to send")
+	UserDatabaseSynchronizer._mark_profile_sent({"user": {"education_method": 1}})
+	settings.update_from_dict({"education_method": 0, "last_modified": "2026-12-22T11:00:00"})
+	assert_eq(int(settings.education_method), 0, "sent: the server's counts again")
+	assert_eq(settings.last_modified, "2026-12-22T11:00:00")
+	_accept_warnings()
+
+
 func test_a_change_becomes_the_account_s_identity_on_this_device() -> void:
 	fake.answer = {"code": 200, "body": {"email": "teacher@example.org", "phone": "+33612345678",
 			"display_phone": "+33 6 12 34 56 78", "last_modified": "2026-12-22T09:00:00"}}

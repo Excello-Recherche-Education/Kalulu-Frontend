@@ -200,6 +200,16 @@ func _accept_the_logged_failure() -> void:
 		tracked_error.handled = true
 
 
+func test_the_account_type_is_a_guest_s_to_change_only() -> void:
+	var saved: TeacherSettings = UserDataManager.teacher_settings
+	var live: SettingsTeacherSettings = await _live_screen()
+	UserDataManager.teacher_settings = TeacherSettings.new()
+	live._show_guest_state()
+	assert_true(live.account_type_option_button.disabled, "the server keeps the one of the registration")
+	UserDataManager.teacher_settings = saved
+	_accept_the_logged_failure()
+
+
 func test_a_full_account_is_told_why_no_more_students_can_be_added() -> void:
 	# The server answers a plain 400 with {"error": "Maximum student limit
 	# reached"} once every student code is taken. Both ways of adding a student

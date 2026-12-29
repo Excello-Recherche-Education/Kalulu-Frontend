@@ -101,7 +101,7 @@ func _ready() -> void:
 	recovery_button.pressed.connect(_show_stage.bind(Stage.RECOVERY_CODE))
 	whatsapp_button.pressed.connect(_show_stage.bind(Stage.WHATSAPP))
 	open_whatsapp_button.pressed.connect(func() -> void: OS.shell_open(whatsapp_url))
-	sms_button.pressed.connect(request_code)
+	sms_button.pressed.connect(_on_sms_way_pressed)
 	resend_button.pressed.connect(request_code)
 	change_button.pressed.connect(_on_change_pressed)
 	name_button.pressed.connect(_on_name_pressed)
@@ -259,6 +259,18 @@ func _on_email_pressed() -> void:
 
 
 # --- By SMS ------------------------------------------------------------------
+## Back to the code already asked for, when there is one: asking again is refused for a
+## minute, then uses up another of the few messages a number may get. The code's own
+## screen has the button for a new one.
+func _on_sms_way_pressed() -> void:
+	if busy:
+		return
+	if request_id.is_empty():
+		await request_code()
+	else:
+		_show_stage(Stage.SMS_CODE)
+
+
 ## Asks for a code by SMS, with the platform's attestation where the build has one.
 ## Asked again, the same code is sent.
 func request_code() -> void:

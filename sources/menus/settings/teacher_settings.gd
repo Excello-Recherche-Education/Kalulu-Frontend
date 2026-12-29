@@ -176,6 +176,9 @@ func _show_guest_state() -> void:
 	guest_banner.visible = guest
 	synchronize_button.visible = not guest
 	dashboard_button.visible = not guest
+	# Set once, at registration: the server ignores any other value sent since, so a
+	# choice made here would hold on this device only.
+	account_type_option_button.disabled = not guest
 	if not guest:
 		return
 	var panel: StyleBoxFlat = MenuTheme.flat_stylebox(Design.WARNING, Design.CARD_RADIUS)
@@ -255,9 +258,10 @@ func _refresh_consents() -> void:
 func _open_account_page() -> void:
 	identifier_card.show_identifiers(UserDataManager.teacher_settings)
 	account_overlay.show()
-	await phone_confirmation_card.refresh()
-	await recovery_code_card.refresh()
-	await data_export_card.refresh()
+	for card: Node in [phone_confirmation_card, recovery_code_card, data_export_card]:
+		await card.call("refresh")
+		if not is_inside_tree() or not account_overlay.visible:
+			return
 
 
 func _on_account_close_button_pressed() -> void:
@@ -327,6 +331,7 @@ func _on_account_type_option_button_item_selected(index: int) -> void:
 func _on_education_method_option_button_item_selected(index: int) -> void:
 	if TeacherSettings.EducationMethod.values().has(index):
 		UserDataManager.teacher_settings.education_method = index as TeacherSettings.EducationMethod
+		UserDataManager.teacher_settings.education_method_to_send = not UserDataManager.is_guest()
 		UserDataManager.teacher_settings.last_modified = Time.get_datetime_string_from_system(true)
 		UserDataManager.save_teacher_settings()
 	else:
@@ -829,7 +834,7 @@ func _on_delete_student_popup_accepted() -> void:
 
 ## Puts up the notice that a destructive action did not happen.
 ##
-## Both callers leave everything as it was, so the wording is about what is still
+## A destructive action's callers leave everything as it was, so the wording is about what is still
 ## there rather than about what went wrong -- the teacher's next question is whether
 ## the account, or the student, survived.
 func _report_action_failure(title_key: String, message_key: String) -> void:
@@ -849,14 +854,18 @@ func update_student_name(student_code: int, student_name: String) -> void:
 
 func _on_dashboard_button_pressed() -> void:
 	var res: Dictionary = await ServerManager.get_dashboard()
+	if not is_inside_tree():
+		return
 	if res.code == 200:
 		if res.has("body") and res.body is Dictionary:
-			if (res.body as Dictionary).has("url"):
+			# Handed to the system to open: nothing but a web link.
+			if str((res.body as Dictionary).get("url", "")).begins_with("https://"):
 				OS.shell_open(res.body.url as String)
 				return
 		Log.error("SettingsTeacherSettings: Request to get Dashboard link has an invalid content")
 	else:
 		Log.error("SettingsTeacherSettings: Request to get Dashboard link failed. Error code " + str(res.code))
+	_report_action_failure("DASHBOARD", "RESEARCH_REQUEST_FAILED")
 
 
 func _on_synchronize_button_pressed() -> void:

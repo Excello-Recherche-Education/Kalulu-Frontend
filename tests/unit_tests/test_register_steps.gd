@@ -1073,3 +1073,27 @@ func test_both_password_fields_can_be_revealed() -> void:
 
 		reveal.pressed.emit()
 		assert_false(input.secret, "pressing reveal should unmask %s" % name)
+
+
+## A step shows a rule's message as it is: anything but a key would be English to all.
+func test_every_message_of_a_rule_is_translated() -> void:
+	var keys: String = FileAccess.get_file_as_string("res://kalulu_localization.csv")
+	var pattern: RegEx = RegEx.create_from_string("fail_message = \"([^\"]*)\"")
+	var checked: int = 0
+	for step: String in ["password_step", "credentials_step", "account_type_step", "parent/player_step",
+			"teacher/method_step", "researcher/identity_step"]:
+		var scene: String = FileAccess.get_file_as_string("res://sources/menus/register/steps/%s.tscn" % step)
+		for found: RegExMatch in pattern.search_all(scene):
+			assert_true(keys.contains("\n%s," % found.get_string(1)), "%s, in %s" % [found.get_string(1), step])
+			checked += 1
+	assert_gt(checked, 5)
+	assert_true(keys.contains("\n%s," % ConfirmRule.new().fail_message))
+
+
+func test_a_child_s_first_name_keeps_its_accents_and_hyphens() -> void:
+	for first_name: String in ["Zoé", "Inès", "João", "Jean-Luc", "D'Angelo", "Ana María", "Şirin", "Léo ", ""]:
+		assert_true(FirstNameRule.is_first_name(first_name), first_name)
+	for refused: String in ["Léo2", "leo@example.org", "-", "<b>"]:
+		assert_false(FirstNameRule.is_first_name(refused), refused)
+	var scene: String = FileAccess.get_file_as_string("res://sources/menus/register/steps/parent/player_step.tscn")
+	assert_false(scene.contains("alpha_rule.gd"), "which knows a to z only")

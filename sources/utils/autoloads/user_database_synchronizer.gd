@@ -579,6 +579,7 @@ func _send_instructions(message_to_server: Dictionary, record_codes: Array[int] 
 		var res_get_server_instructions: Dictionary = await (ServerManager as ServerManagerClass).send_server_synchronization_instructions(message)
 		if res_get_server_instructions.success:
 			_mark_records_synced(records)
+			_mark_profile_sent(message)
 			_keep_level_stamps()
 			await set_loading_bar_progression(80.0)
 			set_loading_bar_text("SYNCHRONIZATION_APPLY_LOCAL_INSTRUCTIONS")
@@ -601,6 +602,16 @@ func _send_instructions(message_to_server: Dictionary, record_codes: Array[int] 
 	set_loading_bar_text("SYNCHRONIZATION_ERROR_NO_SERVER")
 	stop_sync()
 	return {}
+
+
+## The server has the teaching method `message` carried: from now on its own counts.
+static func _mark_profile_sent(message: Dictionary) -> void:
+	var settings: TeacherSettings = UserDataManager.teacher_settings
+	var user: Dictionary = message.user if message.get("user") is Dictionary else {}
+	if settings and settings.education_method_to_send \
+			and user.get("education_method") == settings.education_method:
+		settings.education_method_to_send = false
+		UserDataManager.save_teacher_settings()
 
 
 ## Whether a 413's body names the section the server found too large: its own
@@ -736,11 +747,11 @@ func _apply_server_response(response_body: Dictionary) -> void:
 		if not response_user.has("education_method"):
 			Log.warn("UserDatabaseSynchronizer: While updating user, no education_method found")
 		else:
-			UserDataManager.teacher_settings.education_method = response_user.education_method
+			UserDataManager.teacher_settings.take_education_method(int(response_user.education_method) as TeacherSettings.EducationMethod)
 		if not response_user.has("last_modified"):
 			Log.warn("UserDatabaseSynchronizer: While updating user, no last_modified found")
 		else:
-			UserDataManager.teacher_settings.last_modified = response_user.last_modified
+			UserDataManager.teacher_settings.take_server_time(response_user.last_modified as String)
 		# The identifiers too: another device can have changed them (/change_identifier
 		# moves last_modified, which is what brings this block).
 		if UserDataManager.teacher_settings.refresh_identifiers(response_user):

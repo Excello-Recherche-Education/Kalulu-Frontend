@@ -1527,6 +1527,7 @@ func _get_now(uri: String, params: Dictionary) -> void:
 	else:
 		Log.error("ServerManager: Error sending GET request to %s. Error: %s" % [uri, error_string(request_error)])
 		_request_in_flight = false
+		loading_rect.hide()
 		code = 500
 		json = {message = "Internal Server Error"}
 
@@ -1546,6 +1547,7 @@ func _post_now(uri: String, params: Dictionary) -> void:
 	else:
 		Log.error("ServerManager: Error sending POST request to %s. Error: %s" % [uri, error_string(request_error)])
 		_request_in_flight = false
+		loading_rect.hide()
 		code = 500
 		json = {message = "Internal Server Error"}
 
@@ -1565,6 +1567,7 @@ func _post_json_now(uri: String, data: Dictionary) -> void:
 	else:
 		Log.error("ServerManager: Error sending POST JSON request to %s. Error: %s" % [req, error_string(request_error)])
 		_request_in_flight = false
+		loading_rect.hide()
 		code = 500
 		json = {message = "Internal Server Error"}
 
@@ -1584,6 +1587,7 @@ func _delete_now(uri: String, params: Dictionary = {}) -> void:
 	else:
 		Log.error("ServerManager: Error sending DELETE request to %s. Error: %s" % [uri, error_string(request_error)])
 		_request_in_flight = false
+		loading_rect.hide()
 		code = 500
 		json = {message = "Internal Server Error"}
 

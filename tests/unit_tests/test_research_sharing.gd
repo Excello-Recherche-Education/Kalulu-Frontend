@@ -223,6 +223,18 @@ func test_entering_a_researcher_s_code_sends_a_request_with_the_message() -> voi
 	assert_has(fake.calls, "research_shares", "and the lists read again")
 
 
+func test_the_next_visit_starts_with_an_empty_form() -> void:
+	var panel: ResearchSharingPanel = _panel(_teacher())
+	panel.code_field.text = "1234"
+	panel.message_field.text = "École Jules Ferry"
+	await panel._on_send_button_pressed()
+	assert_true(panel.enter_result_label.visible)
+	panel.hide()
+	panel.show()
+	assert_false(panel.enter_result_label.visible)
+	assert_eq(panel.code_field.text + panel.message_field.text, "")
+
+
 func test_a_request_the_other_side_had_sent_is_accepted_by_entering_their_code() -> void:
 	fake.answers["research_share_request:48151623:"] = {"code": 200, "body": {"share": {"status": "accepted"}}}
 	var panel: ResearchSharingPanel = _panel(_teacher())

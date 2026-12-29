@@ -11,7 +11,7 @@
 
 [sub_resource type="Resource" id="Resource_kw8sn"]
 script = ExtResource("3_54aao")
-fail_message = "A value is required."
+fail_message = "VALUE_REQUIRED"
 
 [sub_resource type="Resource" id="Resource_n0ht0"]
 script = ExtResource("4_bdvqa")

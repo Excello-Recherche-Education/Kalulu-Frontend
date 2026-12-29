@@ -20,9 +20,10 @@ signal closed(accepted: bool)
 ## The tick that fills the box in, as on the registration's conditions step.
 const TICK_ICON_PATH: String = "res://assets/menus/icons/done.svg"
 
-## Set once the overlay has been put in front of the account in this run of the app,
-## so a screen opening again does not ask again. Accepting or not, once is enough.
-static var offered_this_run: bool = false
+## The accounts, by their folder on this device, the overlay has been put in front of
+## in this run of the app, so a screen opening again does not ask again. Accepting or
+## not, once is enough; another account signing in is asked for itself.
+static var offered_this_run: Array[String] = []
 
 ## The documents on screen, the ones still to accept.
 var documents: Array[String] = []
@@ -46,7 +47,7 @@ func _ready() -> void:
 ## Whether the account signed in has documents to accept, and this run has not asked.
 static func worth_offering() -> bool:
 	var settings: TeacherSettings = UserDataManager.teacher_settings
-	return not offered_this_run and settings != null and not settings.is_guest \
+	return not offered_this_run.has(UserDataManager.get_device_settings().teacher) and settings != null and not settings.is_guest \
 			and settings.consents_required()
 
 
@@ -64,7 +65,9 @@ func open_for(settings: TeacherSettings) -> bool:
 	documents = settings.outdated_documents() if settings else ([] as Array[String])
 	if documents.is_empty():
 		return false
-	offered_this_run = true
+	var account: String = UserDataManager.get_device_settings().teacher
+	if not offered_this_run.has(account):
+		offered_this_run.append(account)
 	_busy = false
 	accept_check.button_pressed = false
 	error_label.hide()

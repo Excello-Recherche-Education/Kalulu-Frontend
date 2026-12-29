@@ -204,7 +204,7 @@ func _take_identifiers(body: Dictionary) -> void:
 		settings.email = body.email if body.get("email") is String else ""
 		settings.phone = body.phone if body.get("phone") is String else ""
 		if body.get("last_modified") is String:
-			settings.last_modified = body.last_modified
+			settings.take_server_time(body.last_modified as String)
 		UserDataManager.save_teacher_settings()
 	Log.info("IdentifierCard: The account's identifier was changed")
 	_close_form()

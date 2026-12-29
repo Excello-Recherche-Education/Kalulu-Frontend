@@ -109,6 +109,21 @@ func test_the_watch_ends_once_the_export_is_ready() -> void:
 	assert_string_contains(card.status_label.text, "1,7")
 
 
+func test_the_watch_outlives_a_check_that_failed() -> void:
+	fake.answers["request_research_export"] = {"code": 202, "body": {"export_id": 12, "status": "building"}}
+	var card: ResearchExportCard = _card()
+	await card._on_request_data_button_pressed()
+	card.poll_timer.stop() # a one-shot timer, once it has rung
+	await card._on_poll_timer_timeout()
+	assert_true(card.message_label.visible, "offline")
+	assert_false(card.poll_timer.is_stopped(), "asked again: nothing else on the screen would")
+	assert_almost_eq(card.poll_timer.wait_time, ResearchExportCard.RETRY_SECONDS, 0.01)
+	fake.answers["research_export_status:12"] = {"code": 200, "body": {"export_id": 12, "status": "building"}}
+	await card._on_poll_timer_timeout()
+	assert_false(card.message_label.visible, "the network is back: the message goes")
+	assert_almost_eq(card.poll_timer.wait_time, ResearchExportCard.POLL_SECONDS, 0.01)
+
+
 func test_downloading_opens_a_fresh_link_in_the_browser_and_keeps_none() -> void:
 	fake.answers["research_export_status:0"] = _ready_export()
 	fake.answers["research_export_download:12"] = {"code": 200,

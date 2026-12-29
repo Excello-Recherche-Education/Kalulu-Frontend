@@ -20,6 +20,9 @@ signal withdrawals_received(withdrawals: Array)
 ## How often the card asks about an export being built. The server builds most in
 ## seconds, and a year of a school's raw logs in minutes.
 const POLL_SECONDS: float = 5.0
+## How long it waits after a check that got no usable answer: no network, or a server
+## asking for less.
+const RETRY_SECONDS: float = 30.0
 const BYTES_PER_MEGABYTE: float = 1048576.0
 
 ## The export on screen, 0 for none yet.
@@ -60,6 +63,7 @@ func _take_status(res: Dictionary) -> void:
 	if _refused_for_terms(res):
 		return
 	if code == 200:
+		message_label.hide()
 		show_status(body)
 		if body.get("withdrawals") is Array:
 			withdrawals_received.emit(body.withdrawals as Array)
@@ -67,10 +71,14 @@ func _take_status(res: Dictionary) -> void:
 	if code == 404 and str(body.get("error_code", "")) == "EXPORT_NOT_FOUND":
 		# None yet, or one the server no longer has: either way, nothing to download.
 		export_id = 0
+		message_label.hide()
 		show_status({})
 		return
 	Log.info("ResearchExportCard: The export's status could not be read (code %d)" % code)
 	_show_message(tr(Research.failure_message(code, body)))
+	if export_status == "building":
+		# Still being built, for all the card knows: the watch goes on.
+		poll_timer.start(RETRY_SECONDS)
 
 
 ## Shows an export as /research_export_status describes it; {} for none.
@@ -83,7 +91,7 @@ func show_status(body: Dictionary) -> void:
 	request_button.disabled = export_status == "building"
 	status_label.text = status_text(body)
 	if export_status == "building":
-		poll_timer.start()
+		poll_timer.start(POLL_SECONDS)
 	else:
 		poll_timer.stop()
 

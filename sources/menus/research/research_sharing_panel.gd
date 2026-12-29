@@ -172,6 +172,10 @@ func first_new_rename_row() -> Control:
 func _on_visibility_changed() -> void:
 	if not is_visible_in_tree():
 		_new_renames.clear()
+		# What was typed and what became of it belong to this visit.
+		code_field.text = ""
+		message_field.text = ""
+		enter_result_label.hide()
 
 
 func _list(list_name: String) -> Array:

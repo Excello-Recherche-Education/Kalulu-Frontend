@@ -72,6 +72,9 @@ const AVAILABLE_CODES: Array[int] = [123, 124, 125, 126, 132, 134, 135, 136, 142
 ## date; and `required`, true while either is not. {} from a server without them.
 @export var consents: Dictionary = {}
 @export var education_method: EducationMethod
+## A teaching method was chosen here and the server has not been sent it yet: it is
+## kept over the one the server's answers carry, until a synchronization has sent it.
+@export var education_method_to_send: bool = false
 @export var students: Dictionary[int, Array] = {} # int (device): Array[StudentData]
 ## The account's email address, "" for an account that signs in by phone only.
 @export var email: String
@@ -160,12 +163,25 @@ func _get_default_language() -> String:
 	return UserDataManager.get_device_settings().language
 
 
+## Takes the server's teaching method, unless one chosen here waits to be sent.
+func take_education_method(method: EducationMethod) -> void:
+	if not education_method_to_send:
+		education_method = method
+
+
+## Takes the time of the account's last change on the server. With a teaching method
+## still to send, one second later: at the same time, or earlier, the next
+## synchronization would find nothing to send.
+func take_server_time(server_time: String) -> void:
+	last_modified = ClientTime.utc_string(ClientTime.to_unix(server_time) + 1) if education_method_to_send else server_time
+
+
 func update_from_dict(dict: Dictionary) -> void:
 	# A researcher's answer carries "account_type": null: there is none to keep.
 	if dict.get("account_type") is int or dict.get("account_type") is float:
 		account_type = int(dict.account_type) as AccountType
 	if dict.get("education_method") is int or dict.get("education_method") is float:
-		education_method = int(dict.education_method) as EducationMethod
+		take_education_method(int(dict.education_method) as EducationMethod)
 	update_role_from_dict(dict)
 	take_consents(dict)
 	take_identifiers(dict)
@@ -175,7 +191,7 @@ func update_from_dict(dict: Dictionary) -> void:
 		token = dict.token
 	take_tokens(dict)
 	if dict.has("last_modified"):
-		last_modified = dict.last_modified
+		take_server_time(dict.last_modified as String)
 	if dict.has("language") and not dict.language == null and dict.language is String and dict.language in Utils.SUPPORTED_LOCALES.keys():
 		UserDataManager.set_language(dict.language as String, true)
 	

@@ -14,6 +14,9 @@ extends PanelContainer
 
 ## How often the card asks about an export being built.
 const POLL_SECONDS: float = 5.0
+## How long it waits after a check that got no usable answer: no network, or a server
+## asking for less.
+const RETRY_SECONDS: float = 30.0
 const BYTES_PER_MEGABYTE: float = 1048576.0
 
 ## The export on screen, 0 for none yet.
@@ -49,15 +52,20 @@ func refresh() -> void:
 	var code: int = int(res.get("code", 0))
 	var body: Dictionary = _body_of(res)
 	if code == 200:
+		message_label.hide()
 		show_status(body)
 		return
 	if code == 404 and str(body.get("error_code", "")) == "EXPORT_NOT_FOUND":
 		# None yet, or one the server no longer has.
 		export_id = 0
+		message_label.hide()
 		show_status({})
 		return
 	Log.info("DataExportCard: The export's status could not be read (code %d)" % code)
 	_show_message(tr(Research.failure_message(code, body)))
+	if export_status == "building" and is_visible_in_tree():
+		# Still being built, for all the card knows: the watch goes on.
+		poll_timer.start(RETRY_SECONDS)
 
 
 ## Shows an export as /data_export_status describes it; {} for none.
@@ -68,8 +76,9 @@ func show_status(body: Dictionary) -> void:
 	# One export at a time: none is asked for while one is being built.
 	request_button.disabled = export_status == "building"
 	status_label.text = status_text(body)
-	if export_status == "building":
-		poll_timer.start()
+	# Nothing is watched behind a closed page: opening it asks again.
+	if export_status == "building" and is_visible_in_tree():
+		poll_timer.start(POLL_SECONDS)
 	else:
 		poll_timer.stop()
 

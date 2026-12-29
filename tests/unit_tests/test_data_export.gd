@@ -112,6 +112,30 @@ func test_the_watch_ends_once_the_export_is_ready_and_keeps_no_link() -> void:
 	assert_eq(opened, [] as Array[String], "nothing opens before Download is pressed")
 
 
+func test_the_watch_outlives_a_check_that_failed() -> void:
+	fake.answers["request_data_export"] = {"code": 202, "body": {"export_id": 12, "status": "building"}}
+	var card: DataExportCard = _card()
+	await card._on_download_my_data_button_pressed()
+	card.poll_timer.stop() # a one-shot timer, once it has rung
+	await card._on_poll_timer_timeout()
+	assert_true(card.message_label.visible, "offline")
+	assert_false(card.poll_timer.is_stopped(), "asked again: nothing else on the screen would")
+	assert_almost_eq(card.poll_timer.wait_time, DataExportCard.RETRY_SECONDS, 0.01)
+	fake.answers["data_export_status:12"] = {"code": 200, "body": {"export_id": 12, "status": "building"}}
+	await card._on_poll_timer_timeout()
+	assert_false(card.message_label.visible, "the network is back: the message goes")
+	assert_almost_eq(card.poll_timer.wait_time, DataExportCard.POLL_SECONDS, 0.01)
+	_accept_warnings()
+
+
+func test_nothing_is_watched_behind_a_closed_page() -> void:
+	fake.answers["data_export_status:0"] = {"code": 200, "body": {"export_id": 12, "status": "building"}}
+	var card: DataExportCard = _card()
+	card.hide()
+	await card.refresh()
+	assert_true(card.poll_timer.is_stopped())
+
+
 func test_downloading_asks_for_a_fresh_link_and_opens_it_in_the_browser() -> void:
 	fake.answers["data_export_status:0"] = _ready_export()
 	fake.answers["data_export_status:12"] = _ready_export()

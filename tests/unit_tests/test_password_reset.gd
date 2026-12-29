@@ -171,6 +171,16 @@ func test_the_code_works_with_the_request_of_this_device() -> void:
 	assert_signal_emitted_with_parameters(panel, "password_changed", ["PASSWORD_CHANGED_SIGN_IN"])
 
 
+func test_another_way_and_back_finds_the_code_already_asked_for() -> void:
+	await _type_sms_code()
+	panel.other_way_button.pressed.emit()
+	assert_eq(panel.stage, PasswordResetPanel.Stage.WAYS)
+	panel.sms_button.pressed.emit()
+	assert_eq(panel.stage, PasswordResetPanel.Stage.SMS_CODE)
+	assert_eq(fake.routes().count("request_reset_code"), 1, "no other message, and no refusal")
+	assert_true(panel.resend_button.visible, "a new one is asked for from there")
+
+
 func test_asked_again_it_is_the_same_request() -> void:
 	await _type_sms_code()
 	assert_true(panel.resend_button.disabled)
