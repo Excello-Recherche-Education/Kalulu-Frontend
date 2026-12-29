@@ -217,6 +217,24 @@ func test_moving_a_student_to_another_device_moves_every_language() -> void:
 		assert_false(DirAccess.dir_exists_absolute(UserDataManager.get_student_dir(1, 124, locale)))
 
 
+## Moved from another tablet, and heard of in the answer to another change here,
+## before any synchronization.
+func test_a_student_moved_elsewhere_keeps_what_was_not_sent_yet() -> void:
+	_signed_in(PACK_A)
+	_write(UserDataManager.get_student_dir(1, 124, PACK_A).path_join("progression.tres"), "a")
+	_write(UserDataManager.get_student_dir(1, 124, PACK_B).path_join("sessions.tres"), "b")
+	_write(UserDataManager.get_student_dir(1, 123, PACK_A).path_join("progression.tres"), "stays")
+	UserDataManager._update_teacher_settings({"last_modified": "2026-12-29T10:00:00", "students": {
+		"1": [{"code": 123}], "2": [{"code": 125}, {"code": 124}]}})
+	UserDataManager._delete_inexistants_students_saves()
+	assert_true(FileAccess.file_exists(UserDataManager.get_student_dir(2, 124, PACK_A).path_join("progression.tres")))
+	assert_true(FileAccess.file_exists(UserDataManager.get_student_dir(2, 124, PACK_B).path_join("sessions.tres")))
+	assert_true(FileAccess.file_exists(UserDataManager.get_student_dir(1, 123, PACK_A).path_join("progression.tres")))
+	assert_false(DirAccess.dir_exists_absolute(UserDataManager.get_student_dir(1, 124, PACK_A)))
+	for tracked_error: GutTrackedError in get_errors():
+		tracked_error.handled = true
+
+
 func test_another_language_s_progression_is_kept_apart() -> void:
 	_signed_in(PACK_A)
 	Database.language = PACK_A

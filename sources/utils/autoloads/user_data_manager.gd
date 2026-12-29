@@ -23,6 +23,8 @@ const INCOMPLETE_COPY_MARKER: String = ".incomplete_copy"
 ## Left in the guest folder when it was copied to its account but could not then be
 ## deleted. Such a folder is no longer an account of any kind, and is never resumed.
 const MOVED_MARKER: String = ".moved"
+## Coming back after a pause longer than this, in seconds, is another play session.
+const SESSION_MAX_PAUSE_S: float = 1800.0
 
 var student: String = "":
 	set(student_name):
@@ -59,6 +61,8 @@ var _student_sessions: UserSessions
 var _session_played_ms: int = 0
 var _session_resumed_at: int = 0
 var _session_paused: bool = false
+## When the pause began, by the clock: the ticks may stand still while the device sleeps.
+var _session_paused_at: float = 0.0
 var _device_settings: DeviceSettings
 var teacher_settings: TeacherSettings
 var student_progression: StudentProgression
@@ -329,7 +333,7 @@ func login(infos: Dictionary) -> bool:
 				["res://resources/user/children_data.gd"],
 				["res://resources/user/student_data.gd"]) as TeacherSettings
 	
-	teacher_settings.update_from_dict(infos)
+	_update_teacher_settings(infos)
 	# Not in update_from_dict for an answer without it: /login names the account in
 	# its token only.
 	teacher_settings.account_id = account_id
@@ -671,6 +675,24 @@ func _checkpoint_student_session() -> void:
 	_student_sessions.checkpoint(student_session_id, ClientTime.now_with_offset(), floori(played_ms / 1000.0))
 
 
+## Whether coming back at `now_unix` from the pause is another sitting: the pause was
+## long, or the day changed, or the clock was set back.
+func _is_another_sitting(now_unix: float) -> bool:
+	var away: float = now_unix - _session_paused_at
+	return away < 0.0 or away > SESSION_MAX_PAUSE_S \
+			or ClientTime.local_date(now_unix) != ClientTime.local_date(_session_paused_at)
+
+
+## The student comes back to a session left at its last checkpoint: it stays there,
+## and another one starts. A tablet put down without a logout would otherwise have
+## one session of several days, which the server refuses.
+func _start_another_sitting() -> void:
+	var ended_id: String = student_session_id
+	student_session_id = ""
+	_send_session(int(student), student_locale, ended_id)
+	_start_student_session()
+
+
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_CLOSE_REQUEST:
@@ -678,9 +700,13 @@ func _notification(what: int) -> void:
 				return
 			_session_played_ms += Time.get_ticks_msec() - _session_resumed_at
 			_session_paused = true
+			_session_paused_at = Time.get_unix_time_from_system()
 			_checkpoint_student_session()
 		NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_APPLICATION_FOCUS_IN:
 			if student_session_id.is_empty() or not _session_paused:
+				return
+			if _is_another_sitting(Time.get_unix_time_from_system()):
+				_start_another_sitting()
 				return
 			_session_paused = false
 			_session_resumed_at = Time.get_ticks_msec()
@@ -1246,8 +1272,8 @@ func apply_account_language() -> void:
 ## left it. False when the student or the language is unknown.
 ##
 ## For a registered account the server has made the change already
-## (/set_student_language) and moved the student's timestamp, so the next
-## synchronization pulls their profile back, language included.
+## (/set_student_language), and the other devices learn it at their next
+## synchronization, which carries every student's language.
 func set_student_language(student_code: int, locale: String) -> bool:
 	if not teacher_settings or not teacher_settings.set_student_locale(student_code, locale):
 		return false
@@ -1447,6 +1473,30 @@ func save_teacher_settings() -> void:
 		Log.trace("UserDataManager: Teacher settings saved successfully at " + ProjectSettings.globalize_path(path))
 
 
+## Takes the server's answer about the account. A student the educator moved to
+## another device since, from another tablet, takes their saves along: left in the old
+## device's folder, they would be deleted with what was not sent yet.
+func _update_teacher_settings(answer: Dictionary) -> void:
+	var devices: Dictionary[int, int] = {}
+	for device: int in teacher_settings.students.keys():
+		for student_data: StudentData in teacher_settings.students[device]:
+			devices[student_data.code] = device
+	teacher_settings.update_from_dict(answer)
+	for device: int in teacher_settings.students.keys():
+		for student_data: StudentData in teacher_settings.students[device]:
+			var previous: int = devices.get(student_data.code, device)
+			if previous != device and _has_saves_in_device(previous, student_data.code):
+				move_user_device_folder(str(previous), str(device), student_data.code)
+
+
+func _has_saves_in_device(device: int, student_code: int) -> bool:
+	var device_path: String = get_teacher_folder().path_join(str(device))
+	for locale: String in DirAccess.get_directories_at(device_path):
+		if DirAccess.dir_exists_absolute(device_path.path_join(locale).path_join(str(student_code))):
+			return true
+	return false
+
+
 func _delete_inexistants_students_saves() -> void:
 	if not teacher_settings:
 		return
@@ -1491,7 +1541,7 @@ func update_configuration(configuration: Dictionary) -> bool:
 	if teacher_settings.last_modified != configuration.last_modified:
 		Log.trace("UserDataManager: Updating teacher configuration (last_modified=%s)" % str(configuration.last_modified))
 		# Update the teacher resource
-		teacher_settings.update_from_dict(configuration)
+		_update_teacher_settings(configuration)
 		save_teacher_settings()
 		
 		# Check if the device still exists

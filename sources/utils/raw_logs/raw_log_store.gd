@@ -25,7 +25,7 @@ const CONVERTED_SUFFIX: String = ".converted"
 ## A confirmed day's file is deleted once it is this many days old: two, so a change
 ## of time zone cannot bring an answer back into a day already deleted.
 const PRUNE_AFTER_DAYS: int = 2
-## How long the name of a deleted day's file is kept.
+## How long the name of a deleted day's file is kept, at least.
 const DELETED_NAMES_DAYS: int = 60
 const EARLIEST_DATE: String = "2020-01-01"
 
@@ -247,8 +247,11 @@ func prune(now_unix: float = Time.get_unix_time_from_system()) -> int:
 		deleted[name] = true
 		count += 1
 	var oldest_kept: String = ClientTime.local_date(now_unix - DELETED_NAMES_DAYS * 86400)
+	var still_here: Array[String] = names()
 	for name: Variant in deleted.keys():
-		if str(name).left(10) < oldest_kept:
+		# Not while a late line of that day is still here: its file would then go up,
+		# in the place of the whole day.
+		if str(name).left(10) < oldest_kept and not still_here.has(str(name)):
 			deleted.erase(name)
 	if count > 0:
 		_save_state()

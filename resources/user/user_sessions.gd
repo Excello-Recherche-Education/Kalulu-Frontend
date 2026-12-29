@@ -20,6 +20,9 @@ extends Resource
 
 signal sessions_changed()
 
+## The longest session the server takes, in seconds.
+const MAX_SECONDS: int = 86400
+
 @export var sessions: Array[Dictionary] = []
 
 
@@ -37,12 +40,21 @@ func start(session_id: String, started_at: String) -> void:
 
 ## Records where `session_id` stands: ended at `ended_at` after `duration_s` seconds
 ## of play. Called at the end and at every pause; the last call wins.
+##
+## The server refuses a session that ends before it starts, lasts more than a day or
+## was played longer than it lasted: what a clock set again in the middle makes of it.
+## The time played is counted without the clock, so the end is then set from it.
 func checkpoint(session_id: String, ended_at: String, duration_s: int) -> void:
 	var session: Dictionary = find(session_id)
 	if session.is_empty():
 		return
+	var played: int = clampi(duration_s, 0, MAX_SECONDS)
+	var started_unix: int = ClientTime.to_unix(str(session.get("started_at", "")))
+	var lasted: int = ClientTime.to_unix(ended_at) - started_unix
+	if started_unix > 0 and (lasted < played or lasted > MAX_SECONDS):
+		ended_at = ClientTime.iso_with_offset(started_unix + played)
 	session["ended_at"] = ended_at
-	session["duration_s"] = maxi(0, duration_s)
+	session["duration_s"] = played
 	sessions_changed.emit()
 
 
@@ -67,12 +79,16 @@ static func payload(session: Dictionary) -> Dictionary:
 
 ## The sessions the server is missing something of, oldest first, at most `limit`.
 ## The one being played is among them until the server has its start and its last
-## checkpoint.
-func unsynced(limit: int) -> Array[Dictionary]:
+## checkpoint. One dated in the future, by a clock since corrected, waits for its
+## date: the server would leave it out without a word.
+func unsynced(limit: int, now_unix: float = Time.get_unix_time_from_system()) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	for session: Dictionary in sessions:
 		if result.size() >= limit:
 			break
+		if ClientTime.to_unix(str(session.get("started_at", ""))) > now_unix \
+				or ClientTime.to_unix(str(session.get("ended_at", ""))) > now_unix:
+			continue
 		if _needs_push(session):
 			result.append(session)
 	return result

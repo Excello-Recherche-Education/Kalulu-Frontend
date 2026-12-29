@@ -609,8 +609,8 @@ func get_locales_in_use(device: int = 0) -> Array[String]:
 ## Nothing of the student's is moved or erased: each language keeps its own saves,
 ## so going back to one finds the student where they left it. Not stamped on
 ## `last_modified`: for a registered account the server has already made the change
-## (/set_student_language) and moved the student's own timestamp, which the caller
-## copies; a guest has no server.
+## (/set_student_language), and left the student's own timestamp alone; a guest has no
+## server.
 func set_student_locale(student_code: int, locale: String) -> bool:
 	if locale not in Utils.SUPPORTED_LOCALES.keys():
 		Log.warn("TeacherSettings: set_student_locale: unsupported locale %s" % locale)

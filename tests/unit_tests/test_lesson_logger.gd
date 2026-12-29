@@ -245,6 +245,16 @@ func test_a_day_the_server_has_is_deleted_once_it_is_over() -> void:
 	assert_true(RawLogStore.new(_folder).is_deleted(today_name), "kept on disk")
 
 
+func test_a_deleted_day_s_name_outlives_a_late_line_of_that_day() -> void:
+	var store: RawLogStore = RawLogStore.new(_folder)
+	store._state["deleted"] = {"2026-01-05-frog": true, "2026-01-05-crabs": true}
+	# The clock set back: a line of a day the server has whole.
+	LessonLogger.log_answer(_folder, _line("frog", "2026-01-05T09:00:00.000+01:00"))
+	store.prune(ClientTime.to_unix("2026-06-01T09:00:00Z"))
+	assert_true(store.is_deleted("2026-01-05-frog"), "it would replace the whole day")
+	assert_false(store.is_deleted("2026-01-05-crabs"), "nothing left of this one")
+
+
 func test_a_day_that_changed_since_its_upload_is_kept() -> void:
 	LessonLogger.log_answer(_folder, _line("frog", "2026-01-05T09:00:00.000+01:00"))
 	var store: RawLogStore = RawLogStore.new(_folder)

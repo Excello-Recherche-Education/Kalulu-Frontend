@@ -227,6 +227,68 @@ func test_a_session_is_checkpointed_on_a_pause_and_closed_at_logout() -> void:
 	_accept_warnings()
 
 
+func _playing() -> UserSessions:
+	UserDataManager.teacher_settings.is_guest = true
+	UserDataManager.student_locale = PACK_A
+	UserDataManager.student = "123"
+	UserDataManager._start_student_session()
+	return UserDataManager._student_sessions
+
+
+func test_coming_back_the_next_day_is_another_session() -> void:
+	_playing()
+	var first: String = UserDataManager.student_session_id
+	UserDataManager._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	var left_at: String = UserDataManager._student_sessions.find(first).ended_at
+	UserDataManager._session_paused_at -= 86400.0 # put down a day ago
+	UserDataManager._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	var second: String = UserDataManager.student_session_id
+	assert_false(second.is_empty())
+	assert_ne(second, first)
+	UserDataManager._end_student_session()
+	var saved: UserSessions = ResourceLoader.load(
+			UserDataManager.get_student_dir(1, 123, PACK_A).path_join("sessions.tres"), "", ResourceLoader.CACHE_MODE_IGNORE)
+	assert_eq(str(saved.find(first).ended_at), left_at, "it ended when the tablet was put down")
+	assert_false(saved.find(second).is_empty())
+	_accept_warnings()
+
+
+func test_a_short_pause_stays_in_the_same_session() -> void:
+	_playing()
+	var first: String = UserDataManager.student_session_id
+	UserDataManager._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	UserDataManager._notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	assert_eq(UserDataManager.student_session_id, first)
+	var noon: float = ClientTime.to_unix(ClientTime.today() + "T12:00:00" + ClientTime.offset_string(ClientTime.offset_minutes()))
+	UserDataManager._session_paused_at = noon
+	assert_false(UserDataManager._is_another_sitting(noon + 600.0))
+	assert_true(UserDataManager._is_another_sitting(noon + 3600.0), "an hour away")
+	assert_true(UserDataManager._is_another_sitting(noon - 60.0), "the clock was set back")
+	UserDataManager._session_paused_at = noon + 12 * 3600.0 - 60.0
+	assert_true(UserDataManager._is_another_sitting(noon + 12 * 3600.0 + 60.0), "past midnight")
+	UserDataManager._end_student_session()
+	_accept_warnings()
+
+
+func test_a_clock_set_again_never_makes_a_session_the_server_refuses() -> void:
+	var start: int = ClientTime.to_unix("2026-12-21T09:00:00+01:00")
+	for ended_at: String in ["2026-11-21T09:10:00+01:00", "2026-12-21T09:01:00+01:00", "2027-01-21T09:10:00+01:00"]:
+		var sessions: UserSessions = UserSessions.new()
+		sessions.start("s-1", "2026-12-21T09:00:00+01:00")
+		sessions.checkpoint("s-1", ended_at, 600)
+		assert_eq(ClientTime.to_unix(str(sessions.sessions[0].ended_at)), start + 600, ended_at)
+		assert_eq(sessions.sessions[0].duration_s, 600)
+
+
+func test_a_session_dated_in_the_future_waits_for_its_date() -> void:
+	var sessions: UserSessions = UserSessions.new()
+	sessions.start("ahead", "2027-01-21T09:00:00+01:00")
+	sessions.start("now", "2026-12-21T09:00:00+01:00")
+	var today: float = ClientTime.to_unix("2026-12-21T10:00:00+01:00")
+	assert_eq(sessions.unsynced(10, today).map(func(session: Dictionary) -> String: return session.id), ["now"])
+	assert_eq(sessions.unsynced(10, today + 60 * 86400.0).size(), 2)
+
+
 func test_the_route_takes_the_session_with_its_locale() -> void:
 	var payload: Dictionary = UserSessions.payload({"id": "s-1", "started_at": "2026-12-21T09:00:00+01:00",
 			"ended_at": "2026-12-21T09:20:00+01:00", "duration_s": 1100})
@@ -269,6 +331,19 @@ func test_the_latest_boss_session_goes_again_until_a_newer_one_starts() -> void:
 	boss.start_session(300, 3)
 	boss.mark_synced(300)
 	assert_eq(boss.unsynced(10)[0].timestamp, 300)
+
+
+func test_a_boss_played_with_the_clock_ahead_holds_nothing_back() -> void:
+	var boss: UserBossData = UserBossData.new()
+	boss.start_session(5000, 1) # the clock was ahead
+	boss.start_session(1000, 2)
+	assert_eq(boss.unsynced(10, 2000.0).map(func(session: Dictionary) -> int: return session.timestamp), [1000])
+	assert_eq(boss.unsynced(10, 6000.0).size(), 2, "its date has come")
+	# Marked ahead by a version that did not wait.
+	boss.last_synchronized_at = 5000
+	assert_eq(boss.unsynced(10, 2000.0).size(), 1, "sent all the same")
+	boss.mark_synced(1000, 2000.0)
+	assert_eq(boss.last_synchronized_at, 1000)
 
 #endregion
 

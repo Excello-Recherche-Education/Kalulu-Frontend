@@ -53,11 +53,16 @@ func finish_session(session_index: int, victory: bool) -> void:
 	boss_data_changed.emit()
 
 
-## The sessions the server may lack, oldest first, at most `limit`.
-func unsynced(limit: int) -> Array[Dictionary]:
+## The sessions the server may lack, oldest first, at most `limit`. One dated in the
+## future, by a clock since corrected, waits for its date: the server would leave it
+## out, and marking it would hold back every session played before that date. A mark
+## already in the future is worth nothing: all go again, which is harmless.
+func unsynced(limit: int, now_unix: float = Time.get_unix_time_from_system()) -> Array[Dictionary]:
 	var pending: Array[Dictionary] = []
+	var since: int = last_synchronized_at if last_synchronized_at <= now_unix else 0
 	for session: Dictionary in sessions:
-		if int(session.get("timestamp", 0)) >= last_synchronized_at:
+		var timestamp: int = int(session.get("timestamp", 0))
+		if timestamp >= since and timestamp <= now_unix:
 			pending.append(session)
 	pending.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return int(a.get("timestamp", 0)) < int(b.get("timestamp", 0)))
@@ -94,7 +99,7 @@ static func payload(session: Dictionary, max_answers: int) -> Dictionary:
 
 
 ## The server has every session up to `timestamp`.
-func mark_synced(timestamp: int) -> void:
-	if timestamp > last_synchronized_at:
+func mark_synced(timestamp: int, now_unix: float = Time.get_unix_time_from_system()) -> void:
+	if timestamp > last_synchronized_at or last_synchronized_at > now_unix:
 		last_synchronized_at = timestamp
 		boss_data_changed.emit()
