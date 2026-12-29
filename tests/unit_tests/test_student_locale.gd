@@ -252,11 +252,44 @@ func test_its_own_pack_still_prunes_it() -> void:
 		tracked_error.handled = true
 
 
-func test_a_progression_with_no_language_is_checked_as_before() -> void:
+func test_a_progression_with_no_language_is_not_checked_until_it_has_one() -> void:
 	Database.language = PACK_B
 	var progression: StudentProgression = StudentProgression.new()
 	progression.unlocks = _unlocks(LESSONS_IN_A)
+	assert_eq(progression.unlocks.size(), LESSONS_IN_A, "whose lessons they are is not known yet")
+	progression.locale = PACK_B
+	progression.init_unlocks()
 	assert_eq(progression.unlocks.size(), LESSONS_IN_B)
+	# The integrity check reports each repair it makes.
+	for tracked_error: GutTrackedError in get_errors():
+		tracked_error.handled = true
+
+
+## A 3.x save, which does not say its language, read by the synchronization while
+## another child plays in another pack: what is read is what is sent.
+func test_a_save_of_the_previous_version_is_not_cut_to_another_pack() -> void:
+	_signed_in(PACK_A)
+	Database.language = PACK_A
+	var saved: StudentProgression = StudentProgression.new(PACK_A)
+	saved.unlocks = _unlocks(LESSONS_IN_A)
+	for lesson: int in saved.unlocks.keys():
+		saved.unlocks[lesson]["look_and_learn"] = StudentProgression.Status.COMPLETED
+		(saved.unlocks[lesson]["games"] as Array).fill(StudentProgression.Status.COMPLETED)
+	saved.highest_boss_defeated = LESSONS_IN_A + 1
+	var expected: Dictionary = saved.unlocks.duplicate(true)
+	var expected_boss: int = saved.highest_boss_defeated
+	var path: String = UserDataManager.get_student_progression_path(1, 123, PACK_A)
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	ResourceSaver.save(saved, path)
+	var text: String = FileAccess.get_file_as_string(path)
+	assert_string_contains(text, 'locale = "%s"' % PACK_A)
+	_write(path, text.replace('locale = "%s"\n' % PACK_A, ""))
+
+	Database.language = PACK_B # another child's, with fewer lessons
+	var loaded: StudentProgression = UserDataManager.get_student_progression_for_code(1, 123, PACK_A)
+	assert_eq(loaded.locale, PACK_A)
+	assert_eq_deep(loaded.unlocks, expected)
+	assert_eq(loaded.highest_boss_defeated, expected_boss)
 	# The integrity check reports each repair it makes.
 	for tracked_error: GutTrackedError in get_errors():
 		tracked_error.handled = true

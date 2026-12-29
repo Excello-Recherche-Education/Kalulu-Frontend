@@ -27,16 +27,17 @@ static var cached_boss_gate_lessons_locale: String = ""
 ##
 ## Declared before `unlocks` on purpose: a saved progression is read back in
 ## declaration order, and the `unlocks` setter already needs to know the language.
-## Empty on a progression saved before languages were per student, which is checked
-## against whichever pack is open, as it always was.
+## Empty while a progression saved before languages were per student is being loaded:
+## it is then kept as it is, and checked by init_unlocks() once its loader has given it
+## the language of its folder. The open pack may be another student's.
 @export var locale: String = ""
 @export var version: String = Utils.get_application_config_version()
 @export var unlocks: Dictionary[int, Dictionary] = {}:
 	set(value):
-		unlocks = ensure_data_integrity(value)
+		unlocks = value if locale.is_empty() else ensure_data_integrity(value)
 @export var highest_boss_defeated: int = 0:
 	set(value):
-		highest_boss_defeated = _sanitize_highest_boss(value)
+		highest_boss_defeated = value if locale.is_empty() else _sanitize_highest_boss(value)
 @export var boss_failure_streak: int = 0
 @export var boss_blocked: bool = false
 # True once the end-game reward animation has been triggered, which is what decides
@@ -194,10 +195,10 @@ func init_unlocks() -> void:
 	if not is_for_open_pack():
 		Log.trace("StudentProgression: %s progression while the %s pack is open, skipping unlocks initialization." % [locale, Database.language])
 		return
-	if not unlocks:
-		unlocks = {} # Triggers ensure_data_integrity(), that will fill the default values
+	if locale.is_empty():
+		unlocks = ensure_data_integrity(unlocks) # The setter does not check it without a language
 	else:
-		unlocks = unlocks # Force ensure_data_integrity()
+		unlocks = unlocks # Triggers ensure_data_integrity(), which also fills the default values
 	_sanitize_boss_progression()
 
 	# Verify the lessons

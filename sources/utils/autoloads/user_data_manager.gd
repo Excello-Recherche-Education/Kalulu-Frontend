@@ -1628,7 +1628,10 @@ func get_student_progression_for_code(device: int, code: int, locale: String) ->
 				["res://resources/user/user_progression.gd", "UserProgression"],
 				["res://resources/user/student_progression.gd", "StudentProgression"])
 		if progression and progression.locale.is_empty():
+			# Saved before progressions knew their language: it is this folder's, and it
+			# is checked only now, and only if that pack is the open one.
 			progression.locale = locale
+			progression.init_unlocks()
 
 	else:
 		Log.info("UserDataManager: Creating student progression for device %s code %s at %s" % [str(device), str(code), ProjectSettings.globalize_path(progression_path)])
