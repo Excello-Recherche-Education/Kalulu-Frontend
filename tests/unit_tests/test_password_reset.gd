@@ -264,6 +264,17 @@ func test_a_wrong_name_is_not_sent_again_with_the_next_code() -> void:
 	assert_eq(panel.answers, {}, "another code, the questions again")
 
 
+func test_wrong_tries_are_counted_for_each_code() -> void:
+	await _type_sms_code()
+	panel.wrong_codes = 3
+	fake.answers["request_reset_code"] = [{"code": 200, "body": {"request_id": panel.request_id}},
+			{"code": 200, "body": {"request_id": "r-2"}}]
+	await panel.request_code()
+	assert_eq(panel.wrong_codes, 3, "the same code, sent again")
+	await panel.request_code()
+	assert_eq(panel.wrong_codes, 0)
+
+
 func test_no_more_tries_says_whom_to_write_to() -> void:
 	await _type_sms_code()
 	fake.answers["reset_with_code"] = [_refused(403, "STUDENT_NAME_LOCKED", {"contact_email": "person@example.org"})]

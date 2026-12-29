@@ -274,7 +274,11 @@ func request_code() -> void:
 	busy = false
 	var body: Dictionary = res.body if res.body is Dictionary else {}
 	if res.code == 200:
-		request_id = str(body.get("request_id", ""))
+		var new_id: String = str(body.get("request_id", ""))
+		if new_id != request_id:
+			# Another code, with all its tries.
+			wrong_codes = 0
+		request_id = new_id
 		# What was answered went with the code before: the questions are asked again.
 		answers.clear()
 		resend_wait = maxf(float(body.get("retry_after", 60)), 0.0)
