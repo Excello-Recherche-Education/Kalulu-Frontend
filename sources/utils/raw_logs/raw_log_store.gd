@@ -9,7 +9,8 @@ extends RefCounted
 ## `<YYYY-MM-DD>-<minigame>.legacy.jsonl`; the day's file as uploaded is the two
 ## together, the old lines first.
 ##
-## `state.json` keeps what the server has of each file -- the SHA-256 of what was
+## `state.json` keeps the 8 characters that tell this device's files from those of
+## another device the student plays on (`part`), what the server has of each file -- the SHA-256 of what was
 ## uploaded -- and what it refused. A day's file the server has as it stands is
 ## deleted here once that day is over: the device keeps only what it has not
 ## confirmed, today's, and a name per deleted file, so a line that would still land
@@ -158,6 +159,25 @@ static func sha256(bytes: PackedByteArray) -> PackedByteArray:
 #endregion
 
 #region What the server has
+
+## What tells this device's files of this student and language from another device's:
+## 8 random hexadecimal characters, drawn once. Without it, a student who plays on two
+## tablets the same day would have one's file replace the other's on the server.
+## "" when it cannot be kept: drawn again each time, it would leave a copy per pass.
+func part() -> String:
+	if _is_part(_state.get("part")):
+		return str(_state["part"])
+	_state["part"] = Crypto.new().generate_random_bytes(4).hex_encode()
+	if not _save_state():
+		_state.erase("part")
+		return ""
+	return str(_state["part"])
+
+
+static func _is_part(value: Variant) -> bool:
+	return value is String and (value as String).length() == 8 and (value as String).is_valid_hex_number() \
+			and value == (value as String).to_lower()
+
 
 ## The SHA-256 (hex) of what the server has of `name`, "" for nothing.
 func uploaded_sha(name: String) -> String:
@@ -353,17 +373,17 @@ func _load_state() -> Dictionary:
 	return {}
 
 
-func _save_state() -> void:
+func _save_state() -> bool:
 	if not _ensure_dir():
-		return
+		return false
 	var temporary: String = _state_path() + ".tmp"
 	var file: FileAccess = FileAccess.open(temporary, FileAccess.WRITE)
 	if file == null:
 		Log.error("RawLogStore: Cannot write %s. Error: %s" % [temporary, error_string(FileAccess.get_open_error())])
-		return
+		return false
 	file.store_string(JSON.stringify(_state))
 	file.close()
-	_replace(temporary, _state_path())
+	return _replace(temporary, _state_path())
 
 
 ## Moves `from` onto `to`, replacing it.

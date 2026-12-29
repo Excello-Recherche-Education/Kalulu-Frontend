@@ -43,7 +43,7 @@ const DISABLED_DELAY_SECONDS: int = 86400
 ## What the server answers when a file can never be taken as it is: kept here, and
 ## not asked for again until it changes or the app does.
 const REFUSALS: PackedStringArray = ["FILE_TOO_LARGE", "DAY_QUOTA_EXCEEDED", "INVALID_LOG_FILE",
-		"INVALID_STUDENT", "INVALID_LOCALE", "INVALID_DATE", "INVALID_MINIGAME", "INVALID_SIZE", "INVALID_SHA256"]
+		"INVALID_STUDENT", "INVALID_LOCALE", "INVALID_DATE", "INVALID_MINIGAME", "INVALID_PART", "INVALID_SIZE", "INVALID_SHA256"]
 
 ## Sends one request: (method: int, url: String, headers: PackedStringArray, body:
 ## PackedByteArray) -> {"result": int, "code": int, "body": PackedByteArray}. Its own
@@ -56,10 +56,15 @@ var api_headers: Callable = Callable()
 ## The student folders to upload: [{"code": int, "locale": String, "folder": String}].
 ## Every student of the account on this device unless a test says otherwise.
 var student_folders: Callable = Callable()
+## Which account is signed in, as a text that changes with it; its folder unless a
+## test puts something else here.
+var account: Callable = Callable()
 var running: bool = false
+## The account the running pass is for.
+var _pass_account: String = ""
 var _retry_at: int = 0
 var _failures: int = 0
-## name of a day's file -> ticks it was last uploaded at, for today's.
+## path of a day's file, without its suffix -> ticks it was last uploaded at, for today's.
 var _last_upload: Dictionary[String, int] = {}
 var _http: HTTPRequest
 
@@ -78,6 +83,7 @@ func run_pass() -> int:
 	if running or Time.get_ticks_msec() < _retry_at:
 		return 0
 	running = true
+	_pass_account = _account()
 	var uploaded: int = 0
 	var files_left: int = MAX_FILES_PER_PASS
 	var stopped: bool = false
@@ -100,7 +106,11 @@ func run_pass() -> int:
 				files_left -= 1
 			if is_inside_tree():
 				await get_tree().process_frame
-		store.prune()
+			if _account_changed():
+				stopped = true
+				break
+		if not stopped:
+			store.prune()
 	if not stopped:
 		_failures = 0
 	running = false
@@ -125,22 +135,28 @@ func _upload(store: RawLogStore, code: int, locale: String, name: String) -> Out
 	if not store.refusal(name, plain_sha, app_version).is_empty():
 		return Outcome.LATER
 	var is_today: bool = parts[0] >= ClientTime.today()
-	if is_today and _last_upload.has(name) \
-			and Time.get_ticks_msec() - _last_upload[name] < TODAY_INTERVAL_SECONDS * 1000:
+	if is_today and _last_upload.has(store.dir.path_join(name)) \
+			and Time.get_ticks_msec() - _last_upload[store.dir.path_join(name)] < TODAY_INTERVAL_SECONDS * 1000:
+		return Outcome.LATER
+
+	var part: String = store.part()
+	if part.is_empty():
 		return Outcome.LATER
 
 	var gzipped: PackedByteArray = plain.compress(FileAccess.COMPRESSION_GZIP)
-	var file: Dictionary = {"code": code, "locale": locale, "date": parts[0], "minigame": parts[1]}
+	var file: Dictionary = {"code": code, "locale": locale, "date": parts[0], "minigame": parts[1], "part": part}
 	var request: Dictionary = file.duplicate()
 	request["size"] = gzipped.size()
 	request["sha256"] = Marshalls.raw_to_base64(RawLogStore.sha256(gzipped))
 	var answer: Dictionary = await _api(URL_ROUTE, request)
+	if _account_changed():
+		return Outcome.STOP
 	if int(answer.code) != 200:
 		return _refused(store, name, plain_sha, app_version, answer)
 	var body: Dictionary = answer.json
 	if str(body.get("status", "")) == "uploaded":
 		store.set_uploaded(name, plain)
-		_last_upload[name] = Time.get_ticks_msec()
+		_last_upload[store.dir.path_join(name)] = Time.get_ticks_msec()
 		return Outcome.DONE
 	var upload: Variant = body.get("upload")
 	if not (upload is Dictionary) or not ((upload as Dictionary).get("url") is String):
@@ -148,6 +164,8 @@ func _upload(store: RawLogStore, code: int, locale: String, name: String) -> Out
 		return _stop_for_a_while({})
 
 	var put: Dictionary = await _put(upload as Dictionary, gzipped)
+	if _account_changed():
+		return Outcome.STOP
 	if int(put.result) != HTTPRequest.RESULT_SUCCESS:
 		Log.warn("RawLogUploader: The upload did not reach the bucket (result %d)" % int(put.result))
 		return _stop_for_a_while({})
@@ -157,10 +175,12 @@ func _upload(store: RawLogStore, code: int, locale: String, name: String) -> Out
 		return Outcome.LATER
 
 	var confirmed: Dictionary = await _api(CONFIRM_ROUTE, file)
+	if _account_changed():
+		return Outcome.STOP
 	if int(confirmed.code) != 200:
 		return _refused(store, name, plain_sha, app_version, confirmed)
 	store.set_uploaded(name, plain)
-	_last_upload[name] = Time.get_ticks_msec()
+	_last_upload[store.dir.path_join(name)] = Time.get_ticks_msec()
 	Log.info("RawLogUploader: Uploaded a day's %s log" % parts[1])
 	return Outcome.DONE
 
@@ -211,7 +231,7 @@ func _stop_for_a_while(body: Dictionary) -> Outcome:
 func _api(route: String, data: Dictionary) -> Dictionary:
 	var answer: Dictionary = await _api_once(route, data)
 	if int(answer.code) == 401 and str((answer.json as Dictionary).get("error_code", "")) == "TOKEN_EXPIRED" \
-			and await (ServerManager as ServerManagerClass).refresh_session():
+			and await (ServerManager as ServerManagerClass).refresh_session() and not _account_changed():
 		answer = await _api_once(route, data)
 	return answer
 
@@ -254,6 +274,20 @@ func _send(method: int, url: String, headers: PackedStringArray, body: PackedByt
 		return {"result": HTTPRequest.RESULT_CANT_CONNECT, "code": 0, "body": PackedByteArray()}
 	var completed: Array = await _http.request_completed
 	return {"result": completed[0], "code": completed[1], "body": completed[3]}
+
+
+## Whether another account signed in, or this one out, since the pass started. The
+## requests carry the token of whoever is signed in: another account's could have a
+## student of the same code, who would be given these logs. And the folder may be gone,
+## so nothing is written in it either.
+func _account_changed() -> bool:
+	return _account() != _pass_account
+
+
+func _account() -> String:
+	if account.is_valid():
+		return str(account.call())
+	return UserDataManager.get_teacher_folder() if UserDataManager.teacher_settings else ""
 
 
 func _app_version() -> String:

@@ -106,11 +106,38 @@ func test_a_day_s_file_goes_announced_put_and_confirmed() -> void:
 	assert_true(plain.begins_with("{") and plain.ends_with("}\n"), "JSON Lines")
 
 	assert_eq(requests[2].url, API + "confirm_raw_log_upload")
-	assert_eq(_body(requests[2]), {"code": 125.0, "locale": "zz_AA", "date": DAY, "minigame": "frog"})
+	assert_eq(_body(requests[2]), {"code": 125.0, "locale": "zz_AA", "date": DAY, "minigame": "frog", "part": asked.part})
+	assert_eq(asked.part, RawLogStore.new("user://test_raw_log_uploader/125").part(), "drawn once, and kept")
 
 	requests.clear()
 	assert_eq(await uploader.run_pass(), 0)
 	assert_eq(requests.size(), 0, "the server has it as it stands: nothing asked again")
+
+
+func test_each_student_and_device_has_its_own_part() -> void:
+	var parts: Dictionary = {}
+	for folder: String in ["125", "126", "another_device/125"]:
+		var part: String = RawLogStore.new("user://test_raw_log_uploader/" + folder).part()
+		assert_eq(part.length(), 8)
+		assert_true(part.is_valid_hex_number() and part == part.to_lower(), "as the server checks it")
+		parts[part] = true
+	assert_eq(parts.size(), 3)
+
+
+func test_a_pass_stops_when_the_account_changes() -> void:
+	# Signed out, or another account in, while the first, second or third request was
+	# on its way: its token must not carry this account's logs.
+	for changes_at: int in [1, 2, 3]:
+		_remove("user://test_raw_log_uploader")
+		_log(125)
+		_log(126)
+		requests.clear()
+		answers = [_pending(), {"code": 200}, _confirmed(), _pending(), {"code": 200}, _confirmed()]
+		uploader.account = func() -> String: return "one" if requests.size() < changes_at else "another"
+		assert_eq(await uploader.run_pass(), 0)
+		assert_eq(requests.size(), changes_at, "nothing more is sent")
+		var store: RawLogStore = RawLogStore.new("user://test_raw_log_uploader/125")
+		assert_eq(store.uploaded_sha(store.names()[0]), "", "nor written")
 
 
 func test_the_same_file_already_there_needs_no_upload() -> void:
@@ -222,3 +249,11 @@ func test_today_s_file_is_not_uploaded_at_every_pass() -> void:
 	requests.clear()
 	assert_eq(await uploader.run_pass(), 0)
 	assert_eq(requests.size(), 0, "it grew, but was uploaded minutes ago: the server counts the URLs it hands out")
+
+
+func test_a_classmate_s_file_of_the_same_minigame_does_not_wait() -> void:
+	var today: String = ClientTime.today()
+	_log(125, today)
+	_log(126, today)
+	answers = [{"code": 200, "json": {"status": "uploaded"}}, {"code": 200, "json": {"status": "uploaded"}}]
+	assert_eq(await uploader.run_pass(), 2, "each student has their own file of the day")
