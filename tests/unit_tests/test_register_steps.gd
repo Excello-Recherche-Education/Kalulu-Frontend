@@ -1042,3 +1042,22 @@ func test_both_password_fields_can_be_revealed() -> void:
 
 		reveal.pressed.emit()
 		assert_false(input.secret, "pressing reveal should unmask %s" % name)
+
+
+## A child's name is refused for its length only: the settings and the server take any
+## text, so a character refused here could be typed a minute later in the settings.
+func test_the_player_step_takes_any_character_in_a_name() -> void:
+	var step: Node = (load("res://sources/menus/register/steps/parent/player_step.tscn") as PackedScene).instantiate()
+	autofree(step)
+	var rules: Array[ValidatorRule] = []
+	var pending: Array[Node] = [step]
+	while not pending.is_empty():
+		var node: Node = pending.pop_back()
+		pending.append_array(node.get_children())
+		if node is ControlValidator and (node as ControlValidator).validator is LineEditValidator:
+			for rule: ValidatorRule in (node as ControlValidator).validator.rules:
+				rules.append(rule)
+	assert_true(rules.any(func(rule: ValidatorRule) -> bool: return rule is LengthRule), "the name's rules")
+	for child_name: String in ["Zoé", "João", "Jean-Luc", "D'Angelo", "Ana María", "Léo2", "Léo B.", "李明"]:
+		for rule: ValidatorRule in rules:
+			assert_true(rule.apply(null, child_name).passed, child_name + ": " + rule.fail_message)

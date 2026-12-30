@@ -8,13 +8,12 @@
 [ext_resource type="Script" uid="uid://7uwoocpe7ieu" path="res://sources/utils/binder/control_binder.gd" id="5_kb1ut"]
 [ext_resource type="LabelSettings" uid="uid://ohvlqccl2oog" path="res://resources/themes/error_label_settings.tres" id="6_nuhb7"]
 [ext_resource type="Script" uid="uid://c0oej50oqmwva" path="res://addons/godot-form-validator/rules/length_rule.gd" id="6_qcc6t"]
-[ext_resource type="Script" uid="uid://buri6rr3thncv" path="res://addons/godot-form-validator/rules/alpha_rule.gd" id="7_0a041"]
 [ext_resource type="Script" uid="uid://cifi1fb8ie1d2" path="res://addons/godot-form-validator/validators/line_edit_validator.gd" id="7_22xb4"]
 [ext_resource type="Script" path="res://sources/ui/tr_spin_box.gd" id="10_agepx"]
 
 [sub_resource type="Resource" id="Resource_kw8sn"]
 script = ExtResource("3_pj58p")
-fail_message = "A value is required."
+fail_message = "VALUE_REQUIRED"
 
 [sub_resource type="Resource" id="Resource_pdktm"]
 script = ExtResource("4_fcdvy")
@@ -25,22 +24,18 @@ rules = Array[ExtResource("5_hwl8b")]([SubResource("Resource_kw8sn")])
 
 [sub_resource type="Resource" id="Resource_fybs1"]
 script = ExtResource("3_pj58p")
-fail_message = "A value is required."
+fail_message = "VALUE_REQUIRED"
 
 [sub_resource type="Resource" id="Resource_y65lh"]
 script = ExtResource("6_qcc6t")
 min_length = 2
 max_length = 30
-fail_message = "Name length must be between 2 and 30 characters"
-
-[sub_resource type="Resource" id="Resource_g77h5"]
-script = ExtResource("7_0a041")
-fail_message = "Value must contain only alpha characters."
+fail_message = "PLAYER_NAME_LENGTH"
 
 [sub_resource type="Resource" id="Resource_40trb"]
 script = ExtResource("7_22xb4")
 validation_method = 1
-rules = Array[ExtResource("5_hwl8b")]([SubResource("Resource_fybs1"), SubResource("Resource_y65lh"), SubResource("Resource_g77h5")])
+rules = Array[ExtResource("5_hwl8b")]([SubResource("Resource_fybs1"), SubResource("Resource_y65lh")])
 
 [node name="PlayerStep" unique_id=607301853 instance=ExtResource("1_ggdon")]
 question = "PLAYER_PROMPT"
