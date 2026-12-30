@@ -1042,3 +1042,31 @@ func test_both_password_fields_can_be_revealed() -> void:
 
 		reveal.pressed.emit()
 		assert_false(input.secret, "pressing reveal should unmask %s" % name)
+
+
+func test_a_child_s_first_name_keeps_its_accents_and_hyphens() -> void:
+	for first_name: String in ["Zoé", "Inès", "João", "Jean-Luc", "D'Angelo", "Ana María", "Şirin", "Léo ", ""]:
+		assert_true(FirstNameRule.is_first_name(first_name), first_name)
+	for refused: String in ["Léo2", "leo@example.org", "-", "<b>"]:
+		assert_false(FirstNameRule.is_first_name(refused), refused)
+	var scene: String = FileAccess.get_file_as_string("res://sources/menus/register/steps/parent/player_step.tscn")
+	assert_false(scene.contains("alpha_rule.gd"), "which knows a to z only")
+
+
+## The step itself, as a parent fills it in.
+func test_the_player_step_takes_an_accented_first_name() -> void:
+	var rules: Array = []
+	var step: Node = (load("res://sources/menus/register/steps/parent/player_step.tscn") as PackedScene).instantiate()
+	autofree(step)
+	var pending: Array[Node] = [step]
+	while not pending.is_empty():
+		var node: Node = pending.pop_back()
+		pending.append_array(node.get_children())
+		if node is ControlValidator and (node as ControlValidator).validator:
+			rules.append_array((node as ControlValidator).validator.rules)
+	var checked: int = 0
+	for rule: ValidatorRule in rules:
+		if rule is LengthRule or rule is FirstNameRule:
+			assert_true(rule.apply(null, "Zoé-Inès").passed, rule.fail_message)
+			checked += 1
+	assert_eq(checked, 2)
