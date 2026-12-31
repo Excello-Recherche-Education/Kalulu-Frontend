@@ -738,7 +738,7 @@ RESEARCHER,Chercheur,Soy investigador,Pesquisador,Ricercatore
 RESEARCHER_IDENTITY_PROMPT,Votre nom et votre établissement,Su nombre y su institución,Seu nome e sua instituição,Il tuo nome e il tuo istituto
 RESEARCHER_IDENTITY_INFOS,Les enseignants et les parents voient ce nom et cet établissement avant d'accepter ou de refuser de partager leurs données avec vous. Ils ne sont pas vérifiés : indiquez-les tels que vos interlocuteurs vous connaissent.,Los docentes y las familias ven este nombre y esta institución antes de aceptar o rechazar compartir sus datos con usted. No se verifican: indíquelos tal como lo conocen sus interlocutores.,Professores e pais veem este nome e esta instituição antes de aceitar ou recusar compartilhar seus dados com você. Eles não são verificados: informe-os como as pessoas com quem você trabalha o conhecem.,Insegnanti e genitori vedono questo nome e questo istituto prima di accettare o rifiutare di condividere i loro dati con te. Non vengono verificati: indicali come ti conoscono i tuoi interlocutori.
 RESEARCHER_DISPLAY_NAME,Votre nom,Su nombre,Seu nome,Il tuo nome
-RESEARCHER_INSTITUTION,"Votre établissement (université, laboratoire…)","Su institución (universidad, laboratorio…)","Sua instituição (universidade, laboratório…)","Il tuo istituto (università, laboratorio…)"
+RESEARCHER_INSTITUTION,Votre établissement,Su institución,Sua instituição,Il tuo istituto
 RESEARCHER_TERMS,Conditions pour les chercheurs,Condiciones para investigadores,Termos para pesquisadores,Condizioni per i ricercatori
 RESEARCHER_TERMS_TEXT,"[b]Conditions d'utilisation des données par les chercheurs, version 1[/b]
 
