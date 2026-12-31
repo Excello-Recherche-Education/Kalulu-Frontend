@@ -213,6 +213,14 @@ func get_word_id_from_text(text: String) -> int:
 	return -1
 
 
+## The ID of the pseudoword written `text`, -1 when there is none.
+func get_pseudoword_id_from_text(text: String) -> int:
+	db.query_with_bindings("SELECT ID FROM Pseudowords WHERE Pseudoword = ? ORDER BY ID;", [text])
+	if db.query_result.size() > 0 and db.query_result[0].has("ID"):
+		return db.query_result[0].ID
+	return -1
+
+
 func get_syllables_for_lesson(lesson_nb: int, only_new: bool = false) -> Array[Dictionary]:
 	var query: String = "SELECT DISTINCT Syllables.ID, Syllables.Syllable as Grapheme, VerifiedCount.LessonNb FROM Syllables
 	 INNER JOIN 

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="52" height="52" viewBox="0 0 52 52">
+  <g id="research" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="21" cy="21" r="15" stroke-width="5"/>
+    <path d="M32 32 47.5 47.5" stroke-width="6"/>
+    <path d="M12 24h4l3.5-7.5 4 12 3-6h3.5" stroke-width="3"/>
+  </g>
+</svg>

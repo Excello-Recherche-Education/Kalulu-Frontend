@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" uid="uid://bxqtlx38skcu3" path="res://sources/ui/change_language_popup.gd" id="1_chglg"]
 [ext_resource type="Theme" uid="uid://dqjvrt5nrtwn1" path="res://resources/themes/kalulu_theme.tres" id="2_chglg"]
+[ext_resource type="Theme" uid="uid://dgm2dtg03o4y8" path="res://resources/themes/menu_theme.tres" id="3_chglg"]
 
 [sub_resource type="Gradient" id="Gradient_chglg"]
 colors = PackedColorArray(0.2, 0.2, 0.2, 0.505882, 0.2, 0.2, 0.2, 0.505882)
@@ -70,6 +71,37 @@ theme_override_font_sizes/font_size = 60
 autowrap_mode = 2
 fit_to_longest_item = false
 
+[node name="MoveStudentsRow" type="HBoxContainer" parent="TextureRect/PanelContainer/VBoxContainer/MarginContainer/VBoxContainer" unique_id=1789253136]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 30
+
+[node name="MoveStudentsCheck" type="Button" parent="TextureRect/PanelContainer/VBoxContainer/MarginContainer/VBoxContainer/MoveStudentsRow" unique_id=1789253137]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 120)
+layout_mode = 2
+size_flags_vertical = 4
+theme = ExtResource("3_chglg")
+theme_type_variation = &"CheckBoxSquare"
+toggle_mode = true
+icon_alignment = 1
+vertical_icon_alignment = 1
+
+[node name="MoveStudentsLabel" type="Label" parent="TextureRect/PanelContainer/VBoxContainer/MarginContainer/VBoxContainer/MoveStudentsRow" unique_id=1789253138]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 130)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 0
+mouse_default_cursor_shape = 2
+text = "MOVE_ALL_STUDENTS_TO_LANGUAGE"
+vertical_alignment = 1
+autowrap_mode = 3
+resize_font_to_fit = true
+minimum_font_size = 30
+maximum_font_size = 50
+
 [node name="HBoxContainer" type="HBoxContainer" parent="TextureRect/PanelContainer/VBoxContainer/MarginContainer/VBoxContainer" unique_id=1789253135]
 layout_mode = 2
 
@@ -92,3 +124,5 @@ text = "CANCEL"
 
 [connection signal="pressed" from="TextureRect/PanelContainer/VBoxContainer/MarginContainer/VBoxContainer/HBoxContainer/ChangeLanguageConfirmButton" to="." method="_on_confirm_button_pressed"]
 [connection signal="pressed" from="TextureRect/PanelContainer/VBoxContainer/MarginContainer/VBoxContainer/HBoxContainer/ChangeLanguageCancelButton" to="." method="_on_cancel_button_pressed"]
+[connection signal="pressed" from="TextureRect/PanelContainer/VBoxContainer/MarginContainer/VBoxContainer/MoveStudentsRow/MoveStudentsCheck" to="." method="_refresh_move_students"]
+[connection signal="gui_input" from="TextureRect/PanelContainer/VBoxContainer/MarginContainer/VBoxContainer/MoveStudentsRow/MoveStudentsLabel" to="." method="_on_move_students_label_gui_input"]

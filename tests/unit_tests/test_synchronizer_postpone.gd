@@ -45,3 +45,10 @@ func test_synchronization_is_postponed_while_the_database_is_closed() -> void:
 	assert_true(synchronizer.postponed, "a postponed synchronization must be flagged for retry")
 	assert_false(synchronizer.synchronizing, "no synchronization may be in flight")
 	_accept_missing_database_warnings()
+
+
+func test_a_refusal_is_told_from_a_bad_moment() -> void:
+	for code: int in [0, 401, 408, 429, 500, 503]:
+		assert_true(UserDatabaseSynchronizer.is_to_try_again(code), "%d: sent again next time" % code)
+	for code: int in [200, 400, 404, 409]:
+		assert_false(UserDatabaseSynchronizer.is_to_try_again(code))

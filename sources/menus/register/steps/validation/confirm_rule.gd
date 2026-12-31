@@ -6,7 +6,7 @@ extends ValidatorRule
 
 
 func _init() -> void:
-	fail_message = "Value must be the same in both fields."
+	fail_message = "IDENTIFIERS_DO_NOT_MATCH"
 
 
 func apply(control: Control, value: Variant) -> RuleResult:

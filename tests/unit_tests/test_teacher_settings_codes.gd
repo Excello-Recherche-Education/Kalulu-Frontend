@@ -81,3 +81,31 @@ func test_codes_are_counted_across_every_device() -> void:
 	assert_eq(settings.get_number_of_students(), TeacherSettings.AVAILABLE_CODES.size())
 	assert_eq(settings.get_new_code(), TeacherSettings.NO_CODE_AVAILABLE,
 		"the pool is shared by the whole account, not per device")
+
+
+func test_a_student_joining_an_empty_device_is_still_found() -> void:
+	var settings: TeacherSettings = _account_with([123])
+	var newcomer: StudentData = StudentData.new()
+	newcomer.code = 124
+
+	settings._students_of(2).append(newcomer)
+
+	assert_eq(settings.get_all_students_data().size(), 2)
+	assert_eq(settings.get_student_with_code(124), newcomer)
+
+
+## What a 3.x app stored for a student moved to a device without students: no
+## student at all was found from then on, on any device.
+func test_a_device_list_stored_without_its_type_is_repaired_on_load() -> void:
+	var settings: TeacherSettings = _account_with([123])
+	var moved: StudentData = StudentData.new()
+	moved.code = 124
+	settings.students[2] = [moved]
+	var path: String = "user://test_untyped_device_list.tres"
+	assert_eq(ResourceSaver.save(settings, path), OK)
+
+	var loaded: TeacherSettings = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
+	DirAccess.remove_absolute(path)
+
+	assert_eq(loaded.get_all_students_data().size(), 2)
+	assert_not_null(loaded.get_student_with_code(124))

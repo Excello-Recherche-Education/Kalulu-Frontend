@@ -1,0 +1,102 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://sources/menus/account/recovery_code_card.gd" id="1_card"]
+[ext_resource type="Script" uid="uid://butr2cginorsi" path="res://sources/ui/fitted_button.gd" id="2_fitted"]
+[ext_resource type="PackedScene" path="res://sources/menus/account/recovery_code_view.tscn" id="3_view"]
+
+[node name="RecoveryCodeCard" type="PanelContainer"]
+theme_type_variation = &"Card"
+script = ExtResource("1_card")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 2
+theme_override_constants/margin_left = 80
+theme_override_constants/margin_top = 42
+theme_override_constants/margin_right = 80
+theme_override_constants/margin_bottom = 42
+
+[node name="Body" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="RecoveryCodeHeading" type="Label" parent="Margin/Body"]
+layout_mode = 2
+theme_type_variation = &"CardHeading"
+text = "RECOVERY_CODE"
+autowrap_mode = 3
+
+[node name="RecoveryCodeInfoLabel" type="Label" parent="Margin/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CardLabel"
+text = "RECOVERY_CODE_INFO"
+autowrap_mode = 3
+
+[node name="RecoveryCodeStatusLabel" type="Label" parent="Margin/Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"CardBody"
+theme_override_colors/font_color = Color(0.505882, 0.164706, 0.501961, 1)
+autowrap_mode = 3
+
+[node name="CreateRecoveryCodeButton" type="Button" parent="Margin/Body"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(820, 140)
+layout_mode = 2
+size_flags_horizontal = 0
+theme_type_variation = &"CardSecondaryButton"
+text = "RECOVERY_CODE_CREATE"
+script = ExtResource("2_fitted")
+
+[node name="RecoveryCodeForm" type="VBoxContainer" parent="Margin/Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="RecoveryCodePasswordField" type="LineEdit" parent="Margin/Body/RecoveryCodeForm"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 140)
+layout_mode = 2
+theme_type_variation = &"FieldSubtle"
+placeholder_text = "IDENTIFIER_CURRENT_PASSWORD"
+secret = true
+virtual_keyboard_type = 6
+
+[node name="RecoveryCodeErrorLabel" type="Label" parent="Margin/Body/RecoveryCodeForm"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"ErrorLabel"
+autowrap_mode = 3
+
+[node name="Buttons" type="HBoxContainer" parent="Margin/Body/RecoveryCodeForm"]
+layout_mode = 2
+theme_override_constants/separation = 40
+
+[node name="CancelRecoveryCodeButton" type="Button" parent="Margin/Body/RecoveryCodeForm/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(440, 140)
+layout_mode = 2
+theme_type_variation = &"CardSecondaryButton"
+text = "CANCEL"
+script = ExtResource("2_fitted")
+
+[node name="Spacer" type="Control" parent="Margin/Body/RecoveryCodeForm/Buttons"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="ConfirmRecoveryCodeButton" type="Button" parent="Margin/Body/RecoveryCodeForm/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(440, 140)
+layout_mode = 2
+theme_type_variation = &"PrimaryButton"
+text = "RECOVERY_CODE_SHOW"
+script = ExtResource("2_fitted")
+
+[node name="NewRecoveryCode" parent="Margin/Body" instance=ExtResource("3_view")]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2

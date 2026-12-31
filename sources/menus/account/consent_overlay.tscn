@@ -1,0 +1,140 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://hvl6gk8ynils" path="res://sources/menus/account/consent_overlay.gd" id="1_overlay"]
+[ext_resource type="Theme" uid="uid://dgm2dtg03o4y8" path="res://resources/themes/menu_theme.tres" id="2_theme"]
+[ext_resource type="Script" uid="uid://butr2cginorsi" path="res://sources/ui/fitted_button.gd" id="3_fitted"]
+
+[node name="ConsentOverlay" type="Control"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("2_theme")
+script = ExtResource("1_overlay")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.0784314, 0.0980392, 0.223529, 0.6)
+
+[node name="Card" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -1000.0
+offset_top = -620.0
+offset_right = 1000.0
+offset_bottom = 620.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_type_variation = &"Card"
+
+[node name="Margin" type="MarginContainer" parent="Card"]
+layout_mode = 2
+theme_override_constants/margin_left = 106
+theme_override_constants/margin_top = 74
+theme_override_constants/margin_right = 106
+theme_override_constants/margin_bottom = 74
+
+[node name="Body" type="VBoxContainer" parent="Card/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 40
+
+[node name="ConsentTitle" type="Label" parent="Card/Margin/Body"]
+layout_mode = 2
+theme_type_variation = &"PanelTitle"
+text = "CONSENT_TITLE"
+autowrap_mode = 3
+
+[node name="ConsentIntroLabel" type="Label" parent="Card/Margin/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CardBody"
+autowrap_mode = 3
+
+[node name="ConsentDocuments" type="VBoxContainer" parent="Card/Margin/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 24
+
+[node name="Filler" type="Control" parent="Card/Margin/Body"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="ConsentAcceptRow" type="HBoxContainer" parent="Card/Margin/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 38
+
+[node name="ConsentAcceptCheck" type="Button" parent="Card/Margin/Body/ConsentAcceptRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 120)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"CheckBoxSquare"
+toggle_mode = true
+icon_alignment = 1
+vertical_icon_alignment = 1
+
+[node name="ConsentAcceptLabel" type="Label" parent="Card/Margin/Body/ConsentAcceptRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 163)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 0
+mouse_default_cursor_shape = 2
+theme_type_variation = &"CardHeading"
+text = "CONSENT_ACCEPT"
+vertical_alignment = 1
+autowrap_mode = 3
+resize_font_to_fit = true
+minimum_font_size = 40
+maximum_font_size = 64
+
+[node name="ConsentErrorLabel" type="Label" parent="Card/Margin/Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"ErrorLabel"
+autowrap_mode = 3
+
+[node name="Buttons" type="HBoxContainer" parent="Card/Margin/Body"]
+layout_mode = 2
+theme_override_constants/separation = 40
+
+[node name="ConsentLaterButton" type="Button" parent="Card/Margin/Body/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(560, 160)
+layout_mode = 2
+theme_type_variation = &"CardSecondaryButton"
+text = "CONSENT_LATER"
+script = ExtResource("3_fitted")
+
+[node name="Spacer" type="Control" parent="Card/Margin/Body/Buttons"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="ConsentAcceptButton" type="Button" parent="Card/Margin/Body/Buttons"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(560, 160)
+layout_mode = 2
+theme_type_variation = &"PrimaryButton"
+text = "CONSENT_ACCEPT_BUTTON"
+script = ExtResource("3_fitted")
+
+[connection signal="pressed" from="Card/Margin/Body/ConsentAcceptRow/ConsentAcceptCheck" to="." method="_on_accept_check_pressed"]
+[connection signal="pressed" from="Card/Margin/Body/Buttons/ConsentLaterButton" to="." method="_on_later_button_pressed"]
+[connection signal="pressed" from="Card/Margin/Body/Buttons/ConsentAcceptButton" to="." method="_on_accept_button_pressed"]
