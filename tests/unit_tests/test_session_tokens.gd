@@ -113,6 +113,18 @@ func test_a_revoked_session_ends_and_keeps_the_data() -> void:
 	_accept_warnings()
 
 
+func test_a_refused_version_keeps_the_session_and_says_so() -> void:
+	watch_signals(server)
+	await server._in_session("pull_timestamps", _request([[426, {"error_code": "APP_UPDATE_REQUIRED"}]]))
+	assert_signal_emit_count(server, "update_required", 1)
+	assert_true(ended.is_empty(), "the device is not signed out")
+	assert_eq(UserDataManager.teacher_settings.token, "old-access")
+	assert_eq(UserDatabaseSynchronizer.refusal_text(server._response()), "APP_UPDATE_REQUIRED")
+	assert_eq(UserDatabaseSynchronizer.refusal_text({"code": 0, "body": {}}), "SYNCHRONIZATION_ERROR_NO_SERVER")
+	assert_true(UserDatabaseSynchronizer.is_to_try_again(426), "what was not sent is kept for after the update")
+	_accept_warnings()
+
+
 func test_a_refused_refresh_ends_the_session() -> void:
 	refresh_answer = [401, {"error_code": "REFRESH_TOKEN_INVALID"}]
 	await server._in_session("pull_timestamps", _request([[401, {"error_code": "TOKEN_EXPIRED"}]]))

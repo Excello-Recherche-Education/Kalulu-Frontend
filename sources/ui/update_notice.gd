@@ -20,6 +20,9 @@ const PANEL_PADDING: int = 32
 ## Set by the cross, for the rest of this launch. Static so it survives the
 ## change between the welcome and access-code screens.
 static var dismissed: bool = false
+## Set once the server has refused this version on the account, for the rest of this
+## launch: the card then says why updating cannot wait.
+static var required: bool = false
 
 @onready var title_label: Label = %Title
 @onready var body_label: Label = %Body
@@ -40,6 +43,7 @@ func _ready() -> void:
 	manager.release_changed.connect(_on_release_changed)
 	manager.install_progressed.connect(_on_install_progressed)
 	manager.install_failed.connect(_on_install_failed)
+	(ServerManager as ServerManagerClass).update_required.connect(_on_update_required)
 	# Both cards sit in the same corner. The server warning is the rarer and more
 	# urgent of the two, so it keeps the corner and this one goes under it.
 	var warning: Control = get_parent().get_node_or_null("ServerWarning") as Control
@@ -65,7 +69,9 @@ func refresh() -> void:
 	# No card for an update this build has no way to get (the 32-bit APK).
 	visible = manager.available != null and not dismissed \
 			and manager.action() != UpdateManagerClass.Action.NONE
-	if visible:
+	if visible and required:
+		body_label.text = tr("APP_UPDATE_REQUIRED")
+	elif visible:
 		body_label.text = tr("UPDATE_NOTICE_TEXT").format({
 			"version": manager.available.version,
 			"current": Utils.get_application_config_version(),
@@ -84,6 +90,13 @@ func _style() -> void:
 
 
 func _on_release_changed(_release: AppRelease) -> void:
+	refresh()
+
+
+func _on_update_required() -> void:
+	if not required:
+		required = true
+		dismissed = false
 	refresh()
 
 

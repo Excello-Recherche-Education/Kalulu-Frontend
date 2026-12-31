@@ -404,6 +404,8 @@ func _translation_key_for_error(response: Dictionary) -> String:
 			return "LOGIN_WRONG_PASSWORD"
 		"MISSING_CREDENTIALS":
 			return "LOGIN_MISSING_CREDENTIALS"
+		ServerManagerClass.UPDATE_REQUIRED_CODE:
+			return "APP_UPDATE_REQUIRED"
 		"SERVER_ERROR", "BAD_REQUEST":
 			return "LOGIN_SERVER_ERROR"
 

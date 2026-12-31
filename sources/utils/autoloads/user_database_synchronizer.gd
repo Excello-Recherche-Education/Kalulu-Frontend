@@ -6,7 +6,9 @@ enum UpdateNeeded {
 	FROM_LOCAL,
 	FROM_SERVER,
 	DELETE_LOCAL,
-	DELETE_SERVER
+	DELETE_SERVER,
+	## Neither side is the whole story: the server keeps the furthest of both.
+	MERGE
 }
 
 ## The kinds of a student's state the server keeps per language, by the name of their
@@ -106,7 +108,7 @@ func _send_student_languages() -> bool:
 			continue
 		if is_to_try_again(res.code as int):
 			Log.warn("UserDatabaseSynchronizer: Cannot send student %d's language yet (code %d). Canceling synchronization." % [student_data.code, res.code])
-			set_loading_bar_text("SYNCHRONIZATION_ERROR_NO_SERVER")
+			set_loading_bar_text(refusal_text(res))
 			stop_sync()
 			return false
 		Log.error("UserDatabaseSynchronizer: The server refused %s for student %d (code %d)" % [locale, student_data.code, res.code])
@@ -118,7 +120,12 @@ func _send_student_languages() -> bool:
 ## Whether `code` says nothing about what was sent, only that now is not the time: no
 ## answer, a session to sign in again, too many requests, or a server in trouble.
 static func is_to_try_again(code: int) -> bool:
-	return code in [0, 401, 408, 429] or code >= 500
+	return code in [0, 401, 408, 426, 429] or code >= 500
+
+
+## What to tell the reader when the server did not take a request.
+static func refusal_text(response: Dictionary) -> String:
+	return "APP_UPDATE_REQUIRED" if ServerManagerClass.is_update_required(response) else "SYNCHRONIZATION_ERROR_NO_SERVER"
 
 
 func _pull_timestamps() -> Dictionary:
@@ -126,7 +133,7 @@ func _pull_timestamps() -> Dictionary:
 	var res: Dictionary = await (ServerManager as ServerManagerClass).pull_timestamps()
 	if not res.success:
 		Log.trace("UserDatabaseSynchronizer: Cannot get all timestamps from server. Canceling synchronization.")
-		set_loading_bar_text("SYNCHRONIZATION_ERROR_NO_SERVER")
+		set_loading_bar_text(refusal_text(res))
 		stop_sync()
 		return {}
 	await set_loading_bar_progression(20.0)
@@ -336,6 +343,8 @@ func _language_updates(device: int, code: int, locale: String, server_times: Dic
 	var student_progression: StudentProgression = UserDataManager.get_student_progression_for_code(device, code, locale)
 	if student_progression == null:
 		Log.warn("UserDatabaseSynchronizer: No progression of student %d in %s to compare" % [code, locale])
+	elif student_progression.to_merge and not student_progression.last_modified.is_empty():
+		updates["progression"] = UpdateNeeded.MERGE
 	else:
 		updates["progression"] = _compute_update_needed(_unix_time(student_progression.last_modified), int(server_times.progression))
 
@@ -484,8 +493,10 @@ func _build_language_block(student_code: int, locale: String, updates: Dictionar
 			block[section] = {"need_update": true}
 		elif update == UpdateNeeded.DELETE_SERVER:
 			block[section] = {"delete": true}
-		elif update == UpdateNeeded.FROM_LOCAL:
+		elif update == UpdateNeeded.FROM_LOCAL or update == UpdateNeeded.MERGE:
 			var pushed: Dictionary = _local_section(student_code, locale, section)
+			if update == UpdateNeeded.MERGE and not pushed.is_empty():
+				pushed["merge"] = true
 			if not pushed.is_empty():
 				block[section] = pushed
 	return block
@@ -569,6 +580,7 @@ static func _valid_speeches(speeches: Array[String]) -> Array[String]:
 func _send_instructions(message_to_server: Dictionary, record_codes: Array[int] = []) -> Dictionary:
 	await set_loading_bar_progression(60.0)
 	set_loading_bar_text("SYNCHRONIZATION_SEND_SERVER_INSTRUCTIONS")
+	var refusal: Dictionary = {}
 	for attempt: int in range(TOO_LARGE_ATTEMPTS):
 		var records: Array[Dictionary] = _collect_records(record_codes)
 		var message: Dictionary = message_to_server.duplicate(true)
@@ -585,6 +597,7 @@ func _send_instructions(message_to_server: Dictionary, record_codes: Array[int] 
 			set_loading_bar_text("SYNCHRONIZATION_APPLY_LOCAL_INSTRUCTIONS")
 			var body: Variant = res_get_server_instructions.body
 			return body if body is Dictionary else {}
+		refusal = res_get_server_instructions
 		if int(res_get_server_instructions.code) == 413:
 			if not names_a_section(res_get_server_instructions.body):
 				# Refused before the server read it -- the gateway's limit on a request's
@@ -599,7 +612,7 @@ func _send_instructions(message_to_server: Dictionary, record_codes: Array[int] 
 		break
 	_level_stamps.clear()
 	Log.trace("UserDatabaseSynchronizer: Cannot send instructions to server. Canceling synchronization.")
-	set_loading_bar_text("SYNCHRONIZATION_ERROR_NO_SERVER")
+	set_loading_bar_text(refusal_text(refusal))
 	stop_sync()
 	return {}
 

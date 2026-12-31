@@ -6,6 +6,9 @@ signal request_completed(success: bool, code: int, body: Dictionary)
 ## that failed. `reason` is the server's error_code. UserDataManager signs the device
 ## out of the server on it.
 signal session_ended(reason: String)
+## The server refuses this version of the app: a newer one has used the account. The
+## device stays signed in and playable, and its data waits for the update.
+signal update_required()
 ## A refresh has finished, for a request that was waiting on the one in flight.
 signal refresh_finished(refreshed: bool)
 signal internet_check_completed(has_access: bool)
@@ -150,6 +153,8 @@ const SESSION_OVER_CODES: PackedStringArray = ["TOKEN_REVOKED", "TOKEN_INVALID",
 ## How long before its expiry an access token is refreshed, saving the round trip of
 ## a refused request.
 const REFRESH_AHEAD_SECONDS: int = 60
+## The error_code of the 426 a server answers an app too old for the account.
+const UPDATE_REQUIRED_CODE: String = "APP_UPDATE_REQUIRED"
 
 # Response from the last request
 var success: bool
@@ -915,6 +920,7 @@ func _in_session(uri: String, send: Callable) -> void:
 	if in_session:
 		await _keep_session_fresh()
 	await send.call()
+	_notice_refused_version()
 	if not in_session or code != 401:
 		return
 	var error_code: String = _error_code()
@@ -925,9 +931,22 @@ func _in_session(uri: String, send: Callable) -> void:
 			# and a refused refresh has ended the session already.
 			return
 		await send.call()
+		_notice_refused_version()
 		error_code = _error_code() if code == 401 else ""
 	if code == 401 and error_code in SESSION_OVER_CODES:
 		_end_session(error_code)
+
+
+func _notice_refused_version() -> void:
+	if is_update_required({"code": code, "body": json}):
+		Log.warn("ServerManager: The server refuses this version of the app on this account")
+		update_required.emit()
+
+
+## Whether `response` refuses this version of the app, whatever it was asked.
+static func is_update_required(response: Dictionary) -> bool:
+	return int(response.get("code", 0)) == 426 and response.get("body") is Dictionary \
+			and str((response.body as Dictionary).get("error_code", "")) == UPDATE_REQUIRED_CODE
 
 
 func _has_session() -> bool:

@@ -217,6 +217,37 @@ func test_a_language_the_server_lacks_is_pushed_under_its_locale() -> void:
 	_accept_warnings()
 
 
+## A tablet whose 3.x app was refused for a while, on its first synchronization since
+## the update: whichever side is the newer, the server is asked for the best of both.
+func test_a_save_of_the_previous_version_is_merged_once() -> void:
+	for server_time: String in [EARLIER, LATER]:
+		_save_local_progression(123, PACK_A, "2026-12-20T18:00:00")
+		var path: String = UserDataManager.get_student_progression_path(1, 123, PACK_A)
+		var file: FileAccess = FileAccess.open(path, FileAccess.READ)
+		var text: String = file.get_as_text()
+		file.close()
+		file = FileAccess.open(path, FileAccess.WRITE)
+		file.store_string(text.replace('locale = "%s"\n' % PACK_A, ""))
+		file.close()
+		var response_body: Dictionary = {"students": [
+			_timestamps(123, PACK_A, {PACK_A: server_time}),
+			_timestamps(124, PACK_B, {PACK_B: null}),
+		]}
+		var nothing: UserDatabaseSynchronizer.UpdateNeeded = UserDatabaseSynchronizer.UpdateNeeded.NOTHING
+		var updates: Dictionary = synchronizer._determine_students_update(response_body, nothing)
+		var message: Dictionary = synchronizer._build_message_to_server(nothing, updates)
+		var pushed: Dictionary = message.students[123].languages[PACK_A].progression
+		assert_true(pushed.get("merge", false), "server at %s" % server_time)
+		assert_true(pushed.has("unlocked"))
+		synchronizer._apply_server_response({"students": {"123": {"languages": {PACK_A: {"progression":
+				{"version": "1", "unlocked": _unlocks(LESSONS_IN_A), "updated_at": LATER, "highest_boss_defeated": -1}}}}}})
+		_save_local_progression(123, PACK_A, "2026-12-22T10:00:00")
+		updates = synchronizer._determine_students_update(response_body, nothing)
+		message = synchronizer._build_message_to_server(nothing, updates)
+		assert_false((message.students[123].languages[PACK_A].progression as Dictionary).has("merge"), "once")
+	_accept_warnings()
+
+
 func test_a_newer_language_on_the_server_is_asked_for() -> void:
 	_save_local_progression(123, PACK_A, EARLIER)
 	var response_body: Dictionary = {"students": [

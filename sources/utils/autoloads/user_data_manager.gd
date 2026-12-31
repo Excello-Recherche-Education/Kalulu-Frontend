@@ -1624,6 +1624,7 @@ func _load_student_progression() -> void:
 	if student_progression and student_progression.locale.is_empty():
 		# Saved before progressions knew their language: it is this folder's.
 		student_progression.locale = student_locale
+		student_progression.to_merge = true
 	if not student_progression:
 		student_progression = StudentProgression.new(student_locale)
 		DirAccess.make_dir_recursive_absolute(get_student_folder())
@@ -1681,6 +1682,7 @@ func get_student_progression_for_code(device: int, code: int, locale: String) ->
 			# Saved before progressions knew their language: it is this folder's, and it
 			# is checked only now, and only if that pack is the open one.
 			progression.locale = locale
+			progression.to_merge = true
 			progression.init_unlocks()
 
 	else:
@@ -1759,6 +1761,7 @@ func _store_student_progression(student_code: int, locale: String, checked: bool
 	if highest_boss_defeated >= 0:
 		current_data.highest_boss_defeated = highest_boss_defeated
 	current_data.last_modified = updated_at
+	current_data.to_merge = false
 	var err: Error = ResourceSaver.save(current_data, get_student_progression_path(0, student_code, locale))
 	if err != OK:
 		Log.error("UserDataManager: Error while saving student progression: %s" % error_string(err))

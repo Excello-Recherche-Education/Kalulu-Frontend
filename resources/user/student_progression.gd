@@ -47,6 +47,12 @@ static var cached_boss_gate_lessons_locale: String = ""
 # the reward presented once there too.
 @export var endgame_reward_seen: bool = false
 @export var last_modified: String
+## A progression saved by a 3.x app and not synchronized since the update. The server
+## refuses such an app on an account a newer one has used, for weeks maybe, while the
+## student goes on with another tablet: the most recent save is not the whole story, so
+## the first synchronization asks the server to keep the furthest of both. Not in the
+## server payload.
+@export var to_merge: bool = false
 
 
 ## `p_locale` is the pack the progression is for; a progression made for a language
