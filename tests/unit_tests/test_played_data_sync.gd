@@ -397,7 +397,7 @@ func test_records_the_server_took_are_marked_and_dropped() -> void:
 func test_only_students_on_both_sides_have_records_sent() -> void:
 	var updates: Dictionary[int, Dictionary] = {
 		123: {"data": UserDatabaseSynchronizer.UpdateNeeded.NOTHING, "languages": {}},
-		124: {"data": UserDatabaseSynchronizer.UpdateNeeded.DELETE_SERVER},
+		124: {"data": UserDatabaseSynchronizer.UpdateNeeded.DELETE_LOCAL},
 		125: {"data": UserDatabaseSynchronizer.UpdateNeeded.FROM_SERVER, "languages": {}},
 	}
 	updates[125].erase("languages")

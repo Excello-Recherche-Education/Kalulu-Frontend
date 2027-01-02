@@ -6,7 +6,6 @@ enum UpdateNeeded {
 	FROM_LOCAL,
 	FROM_SERVER,
 	DELETE_LOCAL,
-	DELETE_SERVER,
 	## Neither side is the whole story: the server keeps the furthest of both.
 	MERGE
 }
@@ -280,14 +279,11 @@ func _determine_students_update(response_body: Dictionary, need_update_user: Upd
 		need_update_students[code_to_check] = student_updates
 		var student_data: StudentData = UserDataManager.teacher_settings.get_student_with_code(code_to_check)
 		if student_data == null:
-			if need_update_user == UpdateNeeded.FROM_SERVER:
-				# New on this device: its profile, and everything the server has of it.
-				student_updates["data"] = UpdateNeeded.FROM_SERVER
-				student_updates["languages"] = _new_student_language_updates(server_languages)
-			elif need_update_user == UpdateNeeded.FROM_LOCAL:
-				student_updates["data"] = UpdateNeeded.DELETE_SERVER
-			else:
-				Log.warn("UserDatabaseSynchronizer: Student %d not found in local, but user doesn't need to be updated...this is theoretically not possible" % code_to_check)
+			# New on this device: its profile, and everything the server has of it.
+			# Whichever account is the newer: a student removed here is removed on the
+			# server first, so an unknown one was always added on another device.
+			student_updates["data"] = UpdateNeeded.FROM_SERVER
+			student_updates["languages"] = _new_student_language_updates(server_languages)
 			continue
 
 		var device: int = UserDataManager.teacher_settings.get_student_device(code_to_check)
@@ -441,9 +437,6 @@ func _build_message_to_server(need_update_user: UpdateNeeded, need_update_studen
 				UserDataManager.delete_student(student_code)
 				continue
 
-			elif student_update == UpdateNeeded.DELETE_SERVER:
-				student_block["delete"] = true
-
 			elif student_update == UpdateNeeded.FROM_LOCAL:
 				var device_id: int = UserDataManager.teacher_settings.get_student_device(student_code)
 				if device_id == -1:
@@ -491,8 +484,6 @@ func _build_language_block(student_code: int, locale: String, updates: Dictionar
 		var update: UpdateNeeded = updates[section]
 		if update == UpdateNeeded.FROM_SERVER:
 			block[section] = {"need_update": true}
-		elif update == UpdateNeeded.DELETE_SERVER:
-			block[section] = {"delete": true}
 		elif update == UpdateNeeded.FROM_LOCAL or update == UpdateNeeded.MERGE:
 			var pushed: Dictionary = _local_section(student_code, locale, section)
 			if update == UpdateNeeded.MERGE and not pushed.is_empty():
@@ -964,7 +955,7 @@ static func _record_codes(need_update_students: Dictionary[int, Dictionary]) -> 
 	var codes: Array[int] = []
 	for code: int in need_update_students.keys():
 		var entry: Dictionary = need_update_students[code]
-		if entry.has("languages") and entry.get("data") != UpdateNeeded.DELETE_SERVER:
+		if entry.has("languages"):
 			codes.append(code)
 	return codes
 

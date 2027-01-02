@@ -273,6 +273,21 @@ func test_a_student_new_to_this_device_gets_every_language_the_server_has() -> v
 	assert_eq(message.students[125], {"need_update": true, "languages": {PACK_A: {"progression": {"need_update": true}}}})
 	_accept_warnings()
 
+
+## Added on another tablet while a setting was changed on this one, whose account is then
+## the newer side; and, on a tablet that missed them that way, both sides equal.
+func test_a_student_added_elsewhere_is_asked_for_whichever_account_is_newer() -> void:
+	var response_body: Dictionary = {"students": [_timestamps(125, PACK_A, {PACK_A: LATER})]}
+	for account: UserDatabaseSynchronizer.UpdateNeeded in [UserDatabaseSynchronizer.UpdateNeeded.FROM_LOCAL,
+			UserDatabaseSynchronizer.UpdateNeeded.NOTHING]:
+		var updates: Dictionary = synchronizer._determine_students_update(response_body, account)
+		var message: Dictionary = synchronizer._build_message_to_server(account, updates)
+		var asked: Dictionary = message.students[125]
+		assert_true(asked.get("need_update", false), "the profile")
+		assert_false(asked.has("delete"), "never a deletion")
+		assert_true(asked.languages[PACK_A].progression.need_update, "and what they have played")
+	_accept_warnings()
+
 #endregion
 
 #region What comes down
