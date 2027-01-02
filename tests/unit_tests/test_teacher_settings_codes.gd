@@ -81,3 +81,34 @@ func test_codes_are_counted_across_every_device() -> void:
 	assert_eq(settings.get_number_of_students(), TeacherSettings.AVAILABLE_CODES.size())
 	assert_eq(settings.get_new_code(), TeacherSettings.NO_CODE_AVAILABLE,
 		"the pool is shared by the whole account, not per device")
+
+
+## What a synchronization does on a tablet when a device was added on another one:
+## it names a student, and a device, that this tablet has never heard of.
+func test_a_student_on_a_device_added_elsewhere_leaves_the_others_found() -> void:
+	var settings: TeacherSettings = _account_with([123])
+
+	settings.set_data_student_with_code(124, 3, "", 0, "2027-01-02T10:00:00")
+
+	assert_eq(settings.get_number_of_students(), 2)
+	assert_not_null(settings.get_student_with_code(123))
+	assert_eq(settings.get_student_device(124), 3)
+	assert_eq(settings.students[3].get_typed_script(), StudentData)
+	for tracked_error: GutTrackedError in get_errors():
+		tracked_error.handled = true
+
+
+## What the versions up to 3.1.6 stored, on a tablet that is already stuck.
+func test_a_device_list_stored_without_its_type_is_repaired_on_load() -> void:
+	var settings: TeacherSettings = _account_with([123])
+	var added: StudentData = StudentData.new()
+	added.code = 124
+	settings.students[2] = [added]
+	var path: String = "user://test_untyped_device_list.tres"
+	assert_eq(ResourceSaver.save(settings, path), OK)
+
+	var loaded: TeacherSettings = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
+	DirAccess.remove_absolute(path)
+
+	assert_eq(loaded.get_all_students_data().size(), 2)
+	assert_not_null(loaded.get_student_with_code(124))

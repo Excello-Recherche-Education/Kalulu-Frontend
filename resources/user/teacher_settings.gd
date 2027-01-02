@@ -17,7 +17,18 @@ const AVAILABLE_CODES: Array[int] = [123, 124, 125, 126, 132, 134, 135, 136, 142
 
 @export var account_type: AccountType
 @export var education_method: EducationMethod
-@export var students: Dictionary[int, Array] = {} # int (device): Array[StudentData]
+## int (device): Array[StudentData]
+@export var students: Dictionary[int, Array] = {}:
+	set(value):
+		students = value
+		# The versions up to 3.1.6 could store a device's list without its type, and
+		# every loop on `Array[StudentData]` then stops on it: no student is found any
+		# more, and nothing is synchronized.
+		for device: int in students:
+			if students[device].get_typed_script() != StudentData:
+				var typed: Array[StudentData] = []
+				typed.assign(students[device])
+				students[device] = typed
 @export var email: String
 @export var token: String
 @export var last_modified: String = ""
@@ -105,6 +116,15 @@ func update_student_name(student_code: int, student_name: String) -> void:
 	Log.warn("TeacherSettings: update_student_name: student not found with code " + str(student_code))
 
 
+## A device's students, in a list made here when it had none: a device added on
+## another tablet is unknown on this one until a synchronization names it.
+func _students_of(device: int) -> Array[StudentData]:
+	if not students.has(device):
+		var device_students: Array[StudentData] = []
+		students[device] = device_students
+	return students[device]
+
+
 func update_student_device(student_code: int, new_student_device: int) -> void:
 	for current_student_device: int in students.keys():
 		var students_data: Array[StudentData] = students[current_student_device]
@@ -114,10 +134,7 @@ func update_student_device(student_code: int, new_student_device: int) -> void:
 					Log.trace("TeacherSettings: update_student_device: student %d new device is already current student device, no update necessary" % student_code)
 					return
 				students_data.erase(student_data)
-				if not students.has(new_student_device):
-					Log.warn("TeacherSettings: update_student_device: student %d new device does not exists, it should not be possible. Update will still work anyway." % student_code)
-					students[new_student_device] = []
-				students[new_student_device].append(student_data)
+				_students_of(new_student_device).append(student_data)
 				UserDataManager.move_user_device_folder(str(current_student_device), str(new_student_device), student_code)
 				student_data.last_modified = Time.get_datetime_string_from_system(true)
 				UserDataManager.save_all()
@@ -240,10 +257,8 @@ func get_student_device(student_code: int) -> int:
 
 func set_data_student_with_code(student_code: int, new_device_id: int, new_name: String, new_age: int, new_last_modified: String) -> void:
 	update_student_device(student_code, new_device_id)
-	if not students.has(new_device_id):
-		students.set(new_device_id, [])
 	var found: bool = false
-	for student_data: StudentData in students[new_device_id]:
+	for student_data: StudentData in _students_of(new_device_id):
 		if student_data.code == student_code:
 			student_data.name = new_name
 			student_data.age = new_age
@@ -256,4 +271,4 @@ func set_data_student_with_code(student_code: int, new_device_id: int, new_name:
 		new_student_data.name = new_name
 		new_student_data.age = new_age
 		new_student_data.last_modified = new_last_modified
-		students[new_device_id].append(new_student_data)
+		_students_of(new_device_id).append(new_student_data)
