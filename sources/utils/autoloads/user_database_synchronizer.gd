@@ -50,12 +50,17 @@ func _check_internet() -> bool:
 	return false
 
 
+## What to tell the reader when the server did not take a request.
+static func refusal_text(response: Dictionary) -> String:
+	return "APP_UPDATE_REQUIRED" if ServerManagerClass.is_update_required(response) else "SYNCHRONIZATION_ERROR_NO_SERVER"
+
+
 func _pull_timestamps() -> Dictionary:
 	set_loading_bar_text("SYNCHRONIZATION_ASK_SERVER_TIMESTAMP")
 	var res: Dictionary = await (ServerManager as ServerManagerClass).pull_timestamps()
 	if not res.success:
 		Log.trace("UserDatabaseSynchronizer: Cannot get all timestamps from server. Canceling synchronization.")
-		set_loading_bar_text("SYNCHRONIZATION_ERROR_NO_SERVER")
+		set_loading_bar_text(refusal_text(res))
 		stop_sync()
 		return {}
 	await set_loading_bar_progression(20.0)
@@ -383,7 +388,7 @@ func _send_instructions(message_to_server: Dictionary) -> Dictionary:
 	var res_get_server_instructions: Dictionary = await (ServerManager as ServerManagerClass).send_server_synchronization_instructions(message_to_server)
 	if not res_get_server_instructions.success:
 		Log.trace("UserDatabaseSynchronizer: Cannot send instructions to server. Canceling synchronization.")
-		set_loading_bar_text("SYNCHRONIZATION_ERROR_NO_SERVER")
+		set_loading_bar_text(refusal_text(res_get_server_instructions))
 		stop_sync()
 		return {}
 	await set_loading_bar_progression(80.0)

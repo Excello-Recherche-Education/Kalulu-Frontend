@@ -104,6 +104,8 @@ const GUEST_ROUTES: PackedStringArray = ["language", "checkemail", "register", "
 ## What a refused guest request answers, in place of the server's 401. Not 401: a
 ## caller reading that as "the account is gone" would sign the guest out.
 const GUEST_REFUSED_CODE: int = 403
+## The error_code of the 426 the server answers an app too old for the account.
+const UPDATE_REQUIRED_CODE: String = "APP_UPDATE_REQUIRED"
 
 # Response from the last request
 var success: bool
@@ -887,6 +889,12 @@ func _response() -> Dictionary:
 			"body": json
 		}
 	return res
+
+
+## Whether `response` refuses this version of the app, whatever it was asked.
+static func is_update_required(response: Dictionary) -> bool:
+	return int(response.get("code", 0)) == 426 and response.get("body") is Dictionary \
+			and str((response.body as Dictionary).get("error_code", "")) == UPDATE_REQUIRED_CODE
 
 
 func _get_request(uri: String, params: Dictionary) -> void:

@@ -314,6 +314,27 @@ func test_other_failures_do_not_offer_a_reset() -> void:
 			"%s should not offer a password reset" % key)
 
 
+## A newer Kalulu has used the account, and the server refuses this one. Not an error
+## of the address or the password, which is what any other refusal is called here.
+func test_a_version_too_old_for_the_account_is_told_to_update() -> void:
+	var refusal: Dictionary = {"success": false, "code": 426, "body": {"error_code": "APP_UPDATE_REQUIRED"}}
+
+	assert_eq(await welcome._translation_key_for_error(refusal), "APP_UPDATE_REQUIRED")
+
+	for locale: String in ["fr", "es", "pt_BR", "it"]:
+		var translation: Translation = TranslationServer.get_translation_object(locale)
+		assert_ne(str(translation.get_message("APP_UPDATE_REQUIRED")), "", "said in %s" % locale)
+
+
+func test_the_synchronization_says_why_the_server_refuses_the_app() -> void:
+	var refusal: Dictionary = {"success": false, "code": 426, "body": {"error_code": "APP_UPDATE_REQUIRED"}}
+
+	assert_eq(UserDatabaseSynchronizer.refusal_text(refusal), "APP_UPDATE_REQUIRED")
+
+	for other: Dictionary in [{"code": 0, "body": {}}, {"code": 426, "body": {}}, {"code": 500, "body": []}]:
+		assert_eq(UserDatabaseSynchronizer.refusal_text(other), "SYNCHRONIZATION_ERROR_NO_SERVER")
+
+
 func test_editing_the_form_withdraws_the_reset_offer() -> void:
 	welcome._show_login_error("LOGIN_WRONG_PASSWORD")
 
