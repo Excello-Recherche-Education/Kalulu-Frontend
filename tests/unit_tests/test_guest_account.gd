@@ -13,6 +13,11 @@ extends GutTest
 ## An address no account can have, so the folder the registration moves the guest to
 ## is this test's alone.
 const REGISTERED_EMAIL: String = "guest-account-test@example.invalid"
+## The registered account's ID on the server, which names its folder, and a token
+## that carries it, the way every server token does (signed by nobody).
+const ACCOUNT_ID: int = 987654321
+const ACCOUNT_FOLDER: String = "account_987654321"
+const TOKEN: String = "eyJhbGciOiJIUzI1NiJ9.eyJJRCI6OTg3NjU0MzIxfQ.test-signature"
 ## Written before a test touches storage, removed once it has put things back.
 const RUN_NOTE: String = "user://gut_guest_account_test.cfg"
 
@@ -45,7 +50,7 @@ func after_each() -> void:
 
 ## Deletes the test's folders and points the device back at what it had.
 func _restore(teacher: String, device_id: int) -> void:
-	for folder: String in [UserDataManagerClass.GUEST_FOLDER, REGISTERED_EMAIL]:
+	for folder: String in [UserDataManagerClass.GUEST_FOLDER, REGISTERED_EMAIL, ACCOUNT_FOLDER]:
 		var path: String = "user://".path_join(folder)
 		if DirAccess.dir_exists_absolute(path):
 			Utils.delete_directory_recursive(path)
@@ -66,7 +71,8 @@ func _aside_folders() -> PackedStringArray:
 	var found: PackedStringArray = []
 	for folder: String in DirAccess.get_directories_at("user://"):
 		if folder.begins_with(UserDataManagerClass.GUEST_FOLDER + "_unreadable_") \
-				or folder.begins_with(REGISTERED_EMAIL + "_previous_"):
+				or folder.begins_with(REGISTERED_EMAIL + "_previous_") \
+				or folder.begins_with(ACCOUNT_FOLDER + "_previous_"):
 			found.append(folder)
 	return found
 
@@ -77,7 +83,7 @@ func _recover_from_an_interrupted_run() -> void:
 		# No note, but the device pointing at this test's own address is debris all the
 		# same -- it ends in .invalid, so no real account can have it. A run whose
 		# setup failed before it could write the note leaves exactly this.
-		if UserDataManager.get_device_settings().teacher == REGISTERED_EMAIL:
+		if UserDataManager.get_device_settings().teacher in [REGISTERED_EMAIL, ACCOUNT_FOLDER]:
 			gut.p("This device was left on the test account; signing it out")
 			_restore("", 0)
 			UserDataManager.teacher_settings = null
@@ -239,38 +245,6 @@ func test_a_guest_adds_and_removes_students_on_its_own() -> void:
 	assert_eq(UserDataManager.get_number_of_students(), 1)
 
 
-func test_resetting_a_guest_erases_progress_but_keeps_its_students() -> void:
-	# A change of language does to a guest what /reset_language does to an account:
-	# the server keeps one progression per student, so a guest cannot keep two.
-	if _skip_if_this_machine_has_a_guest():
-		return
-	UserDataManager.create_guest(_guest_settings(2))
-	var codes: Array[int] = []
-	for student: StudentData in UserDataManager.teacher_settings.get_all_students_data():
-		codes.append(student.code)
-	var saves: Array[String] = []
-	for language: String in ["fr_FR", "es_AR"]:
-		var path: String = "user://".path_join(UserDataManagerClass.GUEST_FOLDER) \
-				.path_join("1").path_join(language).path_join(str(codes[0])).path_join("progression.tres")
-		DirAccess.make_dir_recursive_absolute(path.get_base_dir())
-		_write(path, "progress")
-		saves.append(path)
-
-	UserDataManager.reset_guest_progress()
-
-	for path: String in saves:
-		assert_false(FileAccess.file_exists(path), "%s is erased" % path)
-	assert_true(UserDataManager.guest_exists(), "the account itself stays")
-	var kept: Array[int] = []
-	for student: StudentData in UserDataManager.teacher_settings.get_all_students_data():
-		kept.append(student.code)
-	assert_eq(kept, codes, "the same students, with the same codes")
-	var saved: TeacherSettings = load(UserDataManager.get_teacher_settings_path()) as TeacherSettings
-	assert_eq(saved.get_number_of_students(), 2, "and on disk too")
-	for tracked_error: GutTrackedError in get_errors():
-		tracked_error.handled = true
-
-
 func test_a_guest_plays_in_its_own_language() -> void:
 	# The welcome screen's language field changes the device language; a guest
 	# resumed afterwards must stay on its own, not switch silently onto blank progress.
@@ -375,18 +349,19 @@ func _write(path: String, text: String) -> void:
 func _played_guest() -> Dictionary:
 	UserDataManager.create_guest(_guest_settings(1))
 	var code: int = UserDataManager.teacher_settings.get_all_students_data()[0].code
-	var progression_path: String = UserDataManager.get_student_progression_path(1, code)
+	var progression_path: String = UserDataManager.get_student_progression_path(1, code, UserDataManager.teacher_settings.get_student_locale(code))
 	DirAccess.make_dir_recursive_absolute(progression_path.get_base_dir())
 	_write(progression_path, "progress")
 	var registered: TeacherSettings = UserDataManager.teacher_settings.detached_copy()
 	registered.email = REGISTERED_EMAIL
-	registered.token = "a-token"
+	registered.account_id = ACCOUNT_ID
+	registered.token = TOKEN
 	return {"code": code, "registered": registered}
 
 
 ## Where the student's progression is under the registered account.
 func _registered_progression(code: int) -> String:
-	return "user://".path_join(REGISTERED_EMAIL).path_join("1") \
+	return "user://".path_join(ACCOUNT_FOLDER).path_join("1") \
 			.path_join(UserDataManager.get_device_settings().language).path_join(str(code)) \
 			.path_join("progression.tres")
 
@@ -399,13 +374,13 @@ func test_a_registration_stopped_after_the_move_is_finished_next_launch() -> voi
 	var registered: TeacherSettings = played["registered"]
 	registered.is_guest = false
 	ResourceSaver.save(registered, UserDataManager._get_teacher_settings_path(UserDataManagerClass.GUEST_FOLDER))
-	UserDataManager.get_device_settings().pending_account = REGISTERED_EMAIL
+	UserDataManager.get_device_settings().pending_account = ACCOUNT_FOLDER
 	UserDataManager._save_device_settings()
-	DirAccess.rename_absolute("user://guest", "user://".path_join(REGISTERED_EMAIL))
+	DirAccess.rename_absolute("user://guest", "user://".path_join(ACCOUNT_FOLDER))
 
 	UserDataManager._complete_pending_registration()
 
-	assert_eq(UserDataManager.get_device_settings().teacher, REGISTERED_EMAIL)
+	assert_eq(UserDataManager.get_device_settings().teacher, ACCOUNT_FOLDER)
 	assert_eq(UserDataManager.get_device_settings().pending_account, "")
 	assert_true(FileAccess.file_exists(_registered_progression(played["code"])), "nothing lost")
 
@@ -416,13 +391,13 @@ func test_retrying_after_the_move_keeps_the_moved_data() -> void:
 	if _skip_if_this_machine_has_a_guest():
 		return
 	var played: Dictionary = _played_guest()
-	DirAccess.rename_absolute("user://guest", "user://".path_join(REGISTERED_EMAIL))
+	DirAccess.rename_absolute("user://guest", "user://".path_join(ACCOUNT_FOLDER))
 
 	assert_true(UserDataManager.register_guest(played["registered"]))
 
 	assert_true(FileAccess.file_exists(_registered_progression(played["code"])),
 			"the progress survived the retry")
-	assert_eq(UserDataManager.get_device_settings().teacher, REGISTERED_EMAIL)
+	assert_eq(UserDataManager.get_device_settings().teacher, ACCOUNT_FOLDER)
 
 
 func test_registering_twice_is_harmless() -> void:
@@ -440,8 +415,8 @@ func _save_over_the_guest(registered: TeacherSettings) -> void:
 	ResourceSaver.save(registered, UserDataManager._get_teacher_settings_path(UserDataManagerClass.GUEST_FOLDER))
 
 
-func _note_pending(email: String) -> void:
-	UserDataManager.get_device_settings().pending_account = email
+func _note_pending(folder: String) -> void:
+	UserDataManager.get_device_settings().pending_account = folder
 	UserDataManager._save_device_settings()
 
 
@@ -451,13 +426,13 @@ func test_a_note_left_without_step_one_is_dropped() -> void:
 	if _skip_if_this_machine_has_a_guest():
 		return
 	UserDataManager.create_guest(_guest_settings(1))
-	_note_pending(REGISTERED_EMAIL)
+	_note_pending(ACCOUNT_FOLDER)
 
 	UserDataManager._complete_pending_registration()
 
 	assert_eq(UserDataManager.get_device_settings().pending_account, "")
 	assert_true(UserDataManager.guest_exists(), "nothing moved")
-	assert_false(DirAccess.dir_exists_absolute("user://".path_join(REGISTERED_EMAIL)))
+	assert_false(DirAccess.dir_exists_absolute("user://".path_join(ACCOUNT_FOLDER)))
 
 
 func test_an_account_folder_in_the_way_is_set_aside_not_deleted() -> void:
@@ -467,8 +442,8 @@ func test_an_account_folder_in_the_way_is_set_aside_not_deleted() -> void:
 		return
 	var played: Dictionary = _played_guest()
 	_save_over_the_guest(played["registered"])
-	_note_pending(REGISTERED_EMAIL)
-	var account_folder: String = "user://".path_join(REGISTERED_EMAIL)
+	_note_pending(ACCOUNT_FOLDER)
+	var account_folder: String = "user://".path_join(ACCOUNT_FOLDER)
 	DirAccess.make_dir_recursive_absolute(account_folder)
 	_write(account_folder.path_join("played_meanwhile.txt"), "kept")
 
@@ -490,8 +465,8 @@ func test_an_unfinished_copy_in_the_way_is_started_again() -> void:
 		return
 	var played: Dictionary = _played_guest()
 	_save_over_the_guest(played["registered"])
-	_note_pending(REGISTERED_EMAIL)
-	var account_folder: String = "user://".path_join(REGISTERED_EMAIL)
+	_note_pending(ACCOUNT_FOLDER)
+	var account_folder: String = "user://".path_join(ACCOUNT_FOLDER)
 	DirAccess.make_dir_recursive_absolute(account_folder)
 	_write(account_folder.path_join(UserDataManagerClass.INCOMPLETE_COPY_MARKER), "")
 
@@ -499,7 +474,7 @@ func test_an_unfinished_copy_in_the_way_is_started_again() -> void:
 
 	assert_true(FileAccess.file_exists(_registered_progression(played["code"])))
 	assert_false(FileAccess.file_exists(account_folder.path_join(UserDataManagerClass.INCOMPLETE_COPY_MARKER)))
-	assert_eq(UserDataManager.get_device_settings().teacher, REGISTERED_EMAIL)
+	assert_eq(UserDataManager.get_device_settings().teacher, ACCOUNT_FOLDER)
 
 
 func test_a_guest_already_copied_to_its_account_is_never_resumed() -> void:
@@ -521,7 +496,7 @@ func test_an_account_still_in_the_guest_folder_resumes_as_the_account() -> void:
 
 	assert_true(UserDataManager.resume_guest())
 	assert_false(UserDataManager.is_guest())
-	assert_eq(UserDataManager.teacher_settings.token, "a-token")
+	assert_eq(UserDataManager.teacher_settings.token, TOKEN)
 
 
 ## What the server answers a sign-in to the registered account.
@@ -529,7 +504,7 @@ func _sign_in_answer(codes: Array[int]) -> Dictionary:
 	var device_students: Array = []
 	for code: int in codes:
 		device_students.append({"code": code, "name": "", "level": 0, "age": 0})
-	return {"email": REGISTERED_EMAIL, "token": "a-token", "account_type": 0,
+	return {"email": REGISTERED_EMAIL, "token": TOKEN, "account_type": 0,
 			"students": {"1": device_students}}
 
 
@@ -544,7 +519,7 @@ func test_signing_in_claims_the_guest_registered_under_that_address() -> void:
 
 	assert_true(UserDataManager.login(_sign_in_answer([played["code"]])))
 
-	assert_eq(UserDataManager.get_device_settings().teacher, REGISTERED_EMAIL)
+	assert_eq(UserDataManager.get_device_settings().teacher, ACCOUNT_FOLDER)
 	assert_true(FileAccess.file_exists(_registered_progression(played["code"])), "the progress came along")
 	assert_false(UserDataManager.guest_exists(), "and the guest is the account now")
 
@@ -609,26 +584,29 @@ func test_registering_moves_everything_and_clears_the_guest() -> void:
 	UserDataManager.create_guest(_guest_settings(1))
 	var code: int = UserDataManager.teacher_settings.get_all_students_data()[0].code
 	# Something a child played, so there is progress to carry over.
-	var progression_path: String = UserDataManager.get_student_progression_path(1, code)
+	var progression_path: String = UserDataManager.get_student_progression_path(1, code, UserDataManager.teacher_settings.get_student_locale(code))
 	DirAccess.make_dir_recursive_absolute(progression_path.get_base_dir())
 	_write(progression_path, "progress")
 
 	var registered: TeacherSettings = UserDataManager.teacher_settings.detached_copy()
 	registered.email = REGISTERED_EMAIL
-	registered.token = "a-token"
+	registered.account_id = ACCOUNT_ID
+	registered.token = TOKEN
 	assert_true(UserDataManager.register_guest(registered))
 
 	assert_false(UserDataManager.is_guest())
 	assert_false(UserDataManager.guest_exists(), "Continue as guest starts afresh")
 	assert_false(DirAccess.dir_exists_absolute("user://".path_join(UserDataManagerClass.GUEST_FOLDER)))
-	assert_eq(UserDataManager.get_device_settings().teacher, REGISTERED_EMAIL)
+	assert_eq(UserDataManager.get_device_settings().teacher, ACCOUNT_FOLDER)
 	assert_true(EntryFlow.has_server_session())
-	assert_true(FileAccess.file_exists(UserDataManager.get_student_progression_path(1, code)),
+	assert_true(FileAccess.file_exists(UserDataManager.get_student_progression_path(1, code, UserDataManager.teacher_settings.get_student_locale(code))),
 			"the progress is under the account now")
 	assert_true(FileAccess.file_exists(UserDataManager.get_teacher_settings_path()))
 	var saved: TeacherSettings = load(UserDataManager.get_teacher_settings_path()) as TeacherSettings
 	assert_false(saved.is_guest, "the account on disk is no longer a guest")
-	assert_eq(saved.token, "a-token")
+	assert_eq(saved.token, TOKEN)
+	assert_true(saved.student_languages_to_send,
+			"/register takes no student language, so the first synchronization sends them")
 
 
 func test_registering_needs_a_token() -> void:

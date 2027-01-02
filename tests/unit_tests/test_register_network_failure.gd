@@ -48,7 +48,7 @@ func test_the_address_message_is_translated() -> void:
 func test_the_email_step_still_carries_that_message() -> void:
 	var step: Step = (load(CREDENTIALS_STEP) as PackedScene).instantiate()
 	autofree(step)
-	var label: Label = step.find_child("APIEmailFieldError", true, false) as Label
+	var label: Label = step.find_child("APIIdentifierFieldError", true, false) as Label
 	assert_not_null(label, "the field keeps its own one-line message")
 	assert_eq(label.text, "USED_EMAIL_ADDRESS",
 		"and it is the one the 400 branch shows")

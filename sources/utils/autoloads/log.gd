@@ -16,6 +16,20 @@ const LOG_PATH: String = "user://Logs/"
 const LOG_MAX_SIZE_BYTES: int = 5 * 1024 * 1024
 const MAX_LOG_ENTRIES_IN_RAM: int = 13985
 const MAX_LOG_ENTRIES_THRESHOLD: int = 100
+## What an authentication token is replaced with in a log line.
+const REDACTED_TOKEN: String = "<token>"
+## An email address, as found inside free text or a user:// path (account folders are
+## named after the address). Deliberately loose: masking a false positive costs nothing.
+const EMAIL_PATTERN: String = "[A-Za-z0-9._%+\\-]+@[A-Za-z0-9\\-]+(?:\\.[A-Za-z0-9\\-]+)*\\.[A-Za-z]{2,}"
+## A JSON Web Token: three base64url segments, the first one a JSON header ("eyJ").
+const JWT_PATTERN: String = "eyJ[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]+\\.[A-Za-z0-9_\\-]*"
+## A bearer authorization header, whatever the token looks like.
+const BEARER_PATTERN: String = "(?i)bearer\\s+[^\\s\"',\\]]+"
+## A phone number in international form (E.164): what the server stores and answers
+## with, and what a number typed with its country code looks like. A national number
+## typed by hand ("06 12 34 56 78") has no recognisable shape; call sites mask those
+## with mask_phone() themselves.
+const PHONE_PATTERN: String = "\\+[1-9][0-9]{6,14}"
 
 var current_level: LogLevel = LogLevel.INFO
 var log_file_base_path: String
@@ -25,6 +39,10 @@ var initialized: bool = false
 var all_logs: PackedStringArray = []
 var log_rotation_index: int = 1
 var session_filename_regex: RegEx
+var _email_regex: RegEx
+var _jwt_regex: RegEx
+var _bearer_regex: RegEx
+var _phone_regex: RegEx
 
 
 func _ready() -> void:
@@ -155,10 +173,79 @@ func _init_log_file(path_override: String = "") -> void:
 		print("Log: writing logs to %s" % ProjectSettings.globalize_path(LOG_PATH))
 
 
+## A short form of an email address that is enough to tell two accounts apart in a
+## log, without the address itself: "jean.dupont@example.org" -> "j***@e***.org".
+## Call sites that mean to name an account use this; redact() is the safety net
+## under everything else.
+func mask_email(email: String) -> String:
+	var at: int = email.rfind("@")
+	if at <= 0:
+		return "***" if email != "" else ""
+	var local_part: String = email.substr(0, at)
+	var domain: String = email.substr(at + 1)
+	var dot: int = domain.rfind(".")
+	var top_level: String = domain.substr(dot) if dot > 0 else ""
+	var domain_head: String = domain.substr(0, 1) if domain != "" else ""
+	return "%s***@%s***%s" % [local_part.substr(0, 1), domain_head, top_level]
+
+
+## A phone number with only its first two and last two digits left: "+33***78".
+## Spaces, dots and dashes are dropped first, so a number typed by hand is masked too.
+func mask_phone(phone: String) -> String:
+	var digits: String = ""
+	for character: String in phone:
+		if character >= "0" and character <= "9":
+			digits += character
+	if digits.length() < 4:
+		return "***" if phone != "" else ""
+	var prefix: String = "+" if phone.strip_edges().begins_with("+") else ""
+	return "%s%s***%s" % [prefix, digits.left(2), digits.right(2)]
+
+
+## An account's identifier, an email address or a phone number, masked as such.
+func mask_identifier(identifier: String) -> String:
+	if "@" in identifier:
+		return mask_email(identifier)
+	return mask_phone(identifier)
+
+
+## Takes personal data and secrets out of a log line before it is kept anywhere:
+## every email address is masked with mask_email(), every phone number in
+## international form with mask_phone(), and authentication tokens are replaced. Names cannot be recognised in free text, so call sites must never log
+## them; this only catches what has a recognisable shape.
+func redact(message: String) -> String:
+	if _email_regex == null:
+		_compile_redaction_patterns()
+	var result: String = message
+	if "@" in result:
+		var matches: Array[RegExMatch] = _email_regex.search_all(result)
+		for index: int in range(matches.size() - 1, -1, -1):
+			var found: RegExMatch = matches[index]
+			result = result.substr(0, found.get_start()) + mask_email(found.get_string()) + result.substr(found.get_end())
+	if "+" in result:
+		var phones: Array[RegExMatch] = _phone_regex.search_all(result)
+		for index: int in range(phones.size() - 1, -1, -1):
+			var found: RegExMatch = phones[index]
+			result = result.substr(0, found.get_start()) + mask_phone(found.get_string()) + result.substr(found.get_end())
+	if "eyJ" in result:
+		result = _jwt_regex.sub(result, REDACTED_TOKEN, true)
+	if result.findn("bearer") != -1:
+		result = _bearer_regex.sub(result, "Bearer " + REDACTED_TOKEN, true)
+	return result
+
+
+func _compile_redaction_patterns() -> void:
+	_email_regex = RegEx.create_from_string(EMAIL_PATTERN)
+	_jwt_regex = RegEx.create_from_string(JWT_PATTERN)
+	_bearer_regex = RegEx.create_from_string(BEARER_PATTERN)
+	_phone_regex = RegEx.create_from_string(PHONE_PATTERN)
+
+
 # Internal log function (renamed to avoid conflict)
-func _log_internal(level: LogLevel, message: String) -> void:
+func _log_internal(level: LogLevel, raw_message: String) -> void:
 	if initialized and level < current_level: # If not initialized, no logs are filtered
 		return
+	var message: String = redact(raw_message)
 
 	var prefix: String = "[LOG]"
 	match level:

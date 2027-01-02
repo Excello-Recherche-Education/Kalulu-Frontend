@@ -1,0 +1,85 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://sources/menus/account/phone_confirmation_card.gd" id="1_card"]
+[ext_resource type="Script" uid="uid://butr2cginorsi" path="res://sources/ui/fitted_button.gd" id="2_fitted"]
+[ext_resource type="Script" path="res://sources/ui/qr_code_view.gd" id="3_qr"]
+
+[node name="PhoneConfirmationCard" type="PanelContainer"]
+theme_type_variation = &"Card"
+script = ExtResource("1_card")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 2
+theme_override_constants/margin_left = 80
+theme_override_constants/margin_top = 42
+theme_override_constants/margin_right = 80
+theme_override_constants/margin_bottom = 42
+
+[node name="Body" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="ConfirmPhoneHeading" type="Label" parent="Margin/Body"]
+layout_mode = 2
+theme_type_variation = &"CardHeading"
+text = "CONFIRM_PHONE_TITLE"
+autowrap_mode = 3
+
+[node name="ConfirmPhoneInfoLabel" type="Label" parent="Margin/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CardLabel"
+text = "CONFIRM_PHONE_INFO"
+autowrap_mode = 3
+
+[node name="ConfirmPhoneButton" type="Button" parent="Margin/Body"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(820, 140)
+layout_mode = 2
+size_flags_horizontal = 0
+theme_type_variation = &"CardSecondaryButton"
+text = "CONFIRM_PHONE_BUTTON"
+script = ExtResource("2_fitted")
+
+[node name="ConfirmPhoneLinkBox" type="HBoxContainer" parent="Margin/Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 60
+
+[node name="ConfirmPhoneQrCode" type="Control" parent="Margin/Body/ConfirmPhoneLinkBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(480, 480)
+layout_mode = 2
+script = ExtResource("3_qr")
+
+[node name="Side" type="VBoxContainer" parent="Margin/Body/ConfirmPhoneLinkBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 32
+alignment = 1
+
+[node name="ConfirmPhoneLinkInfo" type="Label" parent="Margin/Body/ConfirmPhoneLinkBox/Side"]
+layout_mode = 2
+theme_type_variation = &"CardBody"
+text = "CONFIRM_PHONE_LINK_INFO"
+autowrap_mode = 3
+
+[node name="ConfirmPhoneOpenButton" type="Button" parent="Margin/Body/ConfirmPhoneLinkBox/Side"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(820, 140)
+layout_mode = 2
+size_flags_horizontal = 0
+theme_type_variation = &"PrimaryButton"
+text = "RESET_OPEN_WHATSAPP"
+script = ExtResource("2_fitted")
+
+[node name="ConfirmPhoneMessageLabel" type="Label" parent="Margin/Body"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"CardLabel"
+autowrap_mode = 3
+
+[node name="ConfirmPhonePollTimer" type="Timer" parent="."]
+unique_name_in_owner = true

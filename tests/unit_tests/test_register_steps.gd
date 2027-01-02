@@ -11,6 +11,7 @@ const BASE_STEP: String = "res://sources/menus/register/steps/base_step.tscn"
 const LANGUAGE_STEP: String = "res://sources/menus/register/steps/language/language_step.tscn"
 # The tallest form of the lot: three fields, each able to put a message under itself.
 const CREDENTIALS_STEP: String = "res://sources/menus/register/steps/credentials_step.tscn"
+const PASSWORD_STEP: String = "res://sources/menus/register/steps/password_step.tscn"
 const CONDITIONS_STEP: String = "res://sources/menus/register/steps/general_conditions_step.tscn"
 const RECAP_STEP: String = "res://sources/menus/register/steps/recap_step.tscn"
 # The mockups are drawn at the project's own reference resolution, so their
@@ -25,6 +26,7 @@ const STEP_SCENES: Array[String] = [
 	"res://sources/menus/register/steps/parent/players_count_step.tscn",
 	"res://sources/menus/register/steps/parent/player_step.tscn",
 	"res://sources/menus/register/steps/credentials_step.tscn",
+	PASSWORD_STEP,
 	"res://sources/menus/register/steps/general_conditions_step.tscn",
 	"res://sources/menus/register/steps/recap_step.tscn",
 ]
@@ -158,32 +160,41 @@ func test_a_form_full_of_validation_messages_still_clears_the_footer_buttons() -
 	# message under each field, the column grew downwards, and the messages ended
 	# up printed across the Previous and Next buttons. The column starts high
 	# enough to hold all of them now, and this is what says so.
-	var viewport: SubViewport = SubViewport.new()
-	viewport.size = REFERENCE_VIEWPORT
-	add_child_autofree(viewport)
-	var step: Step = (load(CREDENTIALS_STEP) as PackedScene).instantiate()
-	viewport.add_child(step)
-	await get_tree().process_frame
-	await get_tree().process_frame
+	# The identifier step is checked in its taller form, a phone number's, with the
+	# country list above the two fields.
+	var messages_of: Dictionary[String, Array] = {
+		CREDENTIALS_STEP: ["IdentifierFieldError", "APIIdentifierFieldError"],
+		PASSWORD_STEP: ["PasswordFieldError"],
+	}
+	for path: String in messages_of.keys():
+		var viewport: SubViewport = SubViewport.new()
+		viewport.size = REFERENCE_VIEWPORT
+		add_child_autofree(viewport)
+		var step: Step = (load(path) as PackedScene).instantiate()
+		viewport.add_child(step)
+		await get_tree().process_frame
+		if step is CredentialsStep:
+			(step as CredentialsStep)._show_kind(CredentialsStep.Kind.PHONE)
+		await get_tree().process_frame
 
-	# Every message the step can put up at once, longer than the real ones so a
-	# translation has somewhere to grow into.
-	for name: String in ["EmailFieldError", "APIEmailFieldError", "PasswordFieldError"]:
-		var message: Label = step.find_child(name, true, false) as Label
-		assert_not_null(message, "%s should still be there to fill in" % name)
-		message.text = "Cette valeur est obligatoire pour continuer."
-		message.show()
-	await get_tree().process_frame
-	await get_tree().process_frame
+		# Every message the step can put up at once, longer than the real ones so a
+		# translation has somewhere to grow into.
+		for name: String in messages_of[path]:
+			var message: Label = step.find_child(name, true, false) as Label
+			assert_not_null(message, "%s should still be there to fill in" % name)
+			message.text = "Cette valeur est obligatoire pour continuer."
+			message.show()
+		await get_tree().process_frame
+		await get_tree().process_frame
 
-	var form: Control = step.get_node("%FormContainer")
-	var next: Control = step.get_node("RightMargin/RightContainer/ValidateButton")
-	var previous: Control = step.get_node("LeftMargin/LeftContainer/BackButton")
-	var lowest: float = form.global_position.y + form.size.y
-	assert_lt(lowest, next.global_position.y,
-		"the messages should stop above the Next button")
-	assert_lt(lowest, previous.global_position.y,
-		"and above the Previous button")
+		var form: Control = step.get_node("%FormContainer")
+		var next: Control = step.get_node("RightMargin/RightContainer/ValidateButton")
+		var previous: Control = step.get_node("LeftMargin/LeftContainer/BackButton")
+		var lowest: float = form.global_position.y + form.size.y
+		assert_lt(lowest, next.global_position.y,
+			"%s: the messages should stop above the Next button" % path.get_file())
+		assert_lt(lowest, previous.global_position.y,
+			"%s: and above the Previous button" % path.get_file())
 
 
 func test_the_question_travels_with_the_form_when_the_keyboard_lifts_it() -> void:
@@ -219,6 +230,22 @@ func test_the_question_travels_with_the_form_when_the_keyboard_lifts_it() -> voi
 		"and go back where the scene put it once the keyboard closes")
 
 
+func test_the_phone_fields_fill_the_content_column_too() -> void:
+	var viewport: SubViewport = SubViewport.new()
+	viewport.size = REFERENCE_VIEWPORT
+	add_child_autofree(viewport)
+	var step: CredentialsStep = (load(CREDENTIALS_STEP) as PackedScene).instantiate()
+	viewport.add_child(step)
+	await get_tree().process_frame
+	step._show_kind(CredentialsStep.Kind.PHONE)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var fields: Array[Control] = _fields_of(step)
+	assert_eq(fields.size(), 3, "the country, the number, and the number again")
+	for field: Control in fields:
+		assert_almost_eq(field.size.x, float(Design.CONTENT_WIDTH), 2.0, "%s should fill the column" % field.name)
+
+
 func test_every_field_fills_the_content_column() -> void:
 	# The mockups give each field the whole centre column and let the title above
 	# ask the question, instead of putting a label beside every field. A leftover
@@ -248,8 +275,12 @@ func _fields_of(step: Step) -> Array[Control]:
 	# Owned nodes only: a SpinBox builds a LineEdit of its own and a dropdown's
 	# PopupMenu keeps a hidden one for type-ahead search, and neither is a field
 	# the layout is meant to place.
+	# A field hidden for now (the country list, until a phone number is chosen) is
+	# not laid out, so there is nothing of it to measure.
 	for node: Node in (step.get_node("%FormContainer") as Control).find_children("*", "", true, true):
-		if node is LineEdit or node is OptionButton or node is SpinBox:
+		if not (node is LineEdit or node is OptionButton or node is SpinBox):
+			continue
+		if (node as Control).is_visible_in_tree():
 			fields.append(node as Control)
 	return fields
 
@@ -1021,7 +1052,7 @@ func test_both_password_fields_can_be_revealed() -> void:
 	var viewport: SubViewport = SubViewport.new()
 	viewport.size = REFERENCE_VIEWPORT
 	add_child_autofree(viewport)
-	var step: Step = (load(CREDENTIALS_STEP) as PackedScene).instantiate()
+	var step: Step = (load(PASSWORD_STEP) as PackedScene).instantiate()
 	viewport.add_child(step)
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -1042,3 +1073,37 @@ func test_both_password_fields_can_be_revealed() -> void:
 
 		reveal.pressed.emit()
 		assert_false(input.secret, "pressing reveal should unmask %s" % name)
+
+
+## A step shows a rule's message as it is: anything but a key would be English to all.
+func test_every_message_of_a_rule_is_translated() -> void:
+	var keys: String = FileAccess.get_file_as_string("res://kalulu_localization.csv")
+	var pattern: RegEx = RegEx.create_from_string("fail_message = \"([^\"]*)\"")
+	var checked: int = 0
+	for step: String in ["password_step", "credentials_step", "account_type_step", "parent/player_step",
+			"teacher/method_step", "researcher/identity_step"]:
+		var scene: String = FileAccess.get_file_as_string("res://sources/menus/register/steps/%s.tscn" % step)
+		for found: RegExMatch in pattern.search_all(scene):
+			assert_true(keys.contains("\n%s," % found.get_string(1)), "%s, in %s" % [found.get_string(1), step])
+			checked += 1
+	assert_gt(checked, 5)
+	assert_true(keys.contains("\n%s," % ConfirmRule.new().fail_message))
+
+
+## A child's name is refused for its length only: the settings and the server take any
+## text, so a character refused here could be typed a minute later in the settings.
+func test_the_player_step_takes_any_character_in_a_name() -> void:
+	var step: Node = (load("res://sources/menus/register/steps/parent/player_step.tscn") as PackedScene).instantiate()
+	autofree(step)
+	var rules: Array[ValidatorRule] = []
+	var pending: Array[Node] = [step]
+	while not pending.is_empty():
+		var node: Node = pending.pop_back()
+		pending.append_array(node.get_children())
+		if node is ControlValidator and (node as ControlValidator).validator is LineEditValidator:
+			for rule: ValidatorRule in (node as ControlValidator).validator.rules:
+				rules.append(rule)
+	assert_true(rules.any(func(rule: ValidatorRule) -> bool: return rule is LengthRule), "the name's rules")
+	for child_name: String in ["Zoé", "João", "Jean-Luc", "D'Angelo", "Ana María", "Léo2", "Léo B.", "李明"]:
+		for rule: ValidatorRule in rules:
+			assert_true(rule.apply(null, child_name).passed, child_name + ": " + rule.fail_message)

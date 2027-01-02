@@ -4,9 +4,11 @@
 [ext_resource type="Script" uid="uid://ccicojpspkpmu" path="res://sources/menus/register/steps/general_conditions_step.gd" id="2_5ibpi"]
 [ext_resource type="LabelSettings" uid="uid://ohvlqccl2oog" path="res://resources/themes/error_label_settings.tres" id="3_qdoff"]
 [ext_resource type="FontFile" uid="uid://bj2rpti6g24kk" path="res://fonts/mulish/kalulu_mulish_bold.otf" id="4_bfnt7"]
+[ext_resource type="Script" uid="uid://butr2cginorsi" path="res://sources/ui/fitted_button.gd" id="5_fitted"]
 
 [node name="GeneralConditionsStep" unique_id=554321004 instance=ExtResource("1_up4b7")]
 script = ExtResource("2_5ibpi")
+step_name = "conditions"
 
 [node name="Title" type="Label" parent="." index="2"]
 layout_mode = 1
@@ -56,7 +58,40 @@ text = "GENERAL_CONDITIONS_TEXT"
 autowrap_mode = 2
 shortcut_keys_enabled = false
 
-[node name="AcceptContainer" type="VBoxContainer" parent="PanelContainer/QuestionContainer/VBoxContainer" parent_id_path=PackedInt32Array(166746788) index="1" unique_id=740122503]
+[node name="DocumentsRow" type="VBoxContainer" parent="PanelContainer/QuestionContainer/VBoxContainer" parent_id_path=PackedInt32Array(166746788) index="1"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="DocumentsLine" type="HBoxContainer" parent="PanelContainer/QuestionContainer/VBoxContainer/DocumentsRow"]
+layout_mode = 2
+theme_override_constants/separation = 40
+
+[node name="DocumentsLabel" type="Label" parent="PanelContainer/QuestionContainer/VBoxContainer/DocumentsRow/DocumentsLine"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_type_variation = &"CardLabel"
+autowrap_mode = 3
+
+[node name="PrivacyPolicyButton" type="Button" parent="PanelContainer/QuestionContainer/VBoxContainer/DocumentsRow/DocumentsLine"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(680, 110)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"CardSecondaryButton"
+text = "READ_PRIVACY_POLICY"
+script = ExtResource("5_fitted")
+
+[node name="DocumentError" type="Label" parent="PanelContainer/QuestionContainer/VBoxContainer/DocumentsRow"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"ErrorLabel"
+autowrap_mode = 3
+
+[node name="AcceptContainer" type="VBoxContainer" parent="PanelContainer/QuestionContainer/VBoxContainer" parent_id_path=PackedInt32Array(166746788) index="2" unique_id=740122503]
 layout_mode = 2
 size_flags_vertical = 8
 theme_override_constants/separation = 26
@@ -77,12 +112,19 @@ vertical_icon_alignment = 1
 
 [node name="AcceptLabel" type="Label" parent="PanelContainer/QuestionContainer/VBoxContainer/AcceptContainer/AcceptRow" index="1" unique_id=537282955]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 163)
 layout_mode = 2
+size_flags_horizontal = 3
 size_flags_vertical = 4
 mouse_filter = 0
 mouse_default_cursor_shape = 2
 theme_type_variation = &"CardHeading"
-text = "ACCEPT_GENERAL_CONDITIONS"
+text = "ACCEPT_TERMS_AND_PRIVACY_POLICY"
+vertical_alignment = 1
+autowrap_mode = 3
+resize_font_to_fit = true
+minimum_font_size = 40
+maximum_font_size = 64
 
 [node name="AcceptError" type="Label" parent="PanelContainer/QuestionContainer/VBoxContainer/AcceptContainer" index="1" unique_id=46587503]
 unique_name_in_owner = true
@@ -91,13 +133,14 @@ layout_mode = 2
 text = "ACCEPT_GENERAL_CONDITIONS_ERROR"
 label_settings = ExtResource("3_qdoff")
 
-[node name="QuestionLabel" parent="PanelContainer/QuestionContainer/VBoxContainer" parent_id_path=PackedInt32Array(166746788) index="2" unique_id=473680384]
+[node name="QuestionLabel" parent="PanelContainer/QuestionContainer/VBoxContainer" parent_id_path=PackedInt32Array(166746788) index="3" unique_id=473680384]
 visible = false
 
-[node name="InfoLabel" parent="PanelContainer/QuestionContainer/VBoxContainer" parent_id_path=PackedInt32Array(166746788) index="3" unique_id=402601850]
+[node name="InfoLabel" parent="PanelContainer/QuestionContainer/VBoxContainer" parent_id_path=PackedInt32Array(166746788) index="4" unique_id=402601850]
 visible = false
 
 [node name="FormValidator" parent="." index="4" unique_id=577712412]
 visible = false
 
 [connection signal="pressed" from="PanelContainer/QuestionContainer/VBoxContainer/AcceptContainer/AcceptRow/Accept" to="." method="_on_accept_pressed"]
+[connection signal="pressed" from="PanelContainer/QuestionContainer/VBoxContainer/DocumentsRow/DocumentsLine/PrivacyPolicyButton" to="." method="_on_privacy_policy_button_pressed"]
