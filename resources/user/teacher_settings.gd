@@ -576,11 +576,9 @@ func get_student_device(student_code: int) -> int:
 ## carries it; anything but a bool (a server without the box) keeps the local one.
 func set_data_student_with_code(student_code: int, new_device_id: int, new_name: String, new_age: int, new_last_modified: String, new_locale: String = "", research_shared: Variant = null) -> void:
 	update_student_device(student_code, new_device_id)
-	if not students.has(new_device_id):
-		students.set(new_device_id, [])
 	var found: bool = false
 	var locale: String = _valid_locale(new_locale)
-	for student_data: StudentData in students[new_device_id]:
+	for student_data: StudentData in _students_of(new_device_id):
 		if student_data.code == student_code:
 			student_data.name = new_name
 			student_data.age = new_age
@@ -600,7 +598,7 @@ func set_data_student_with_code(student_code: int, new_device_id: int, new_name:
 		new_student_data.last_modified = new_last_modified
 		if research_shared is bool:
 			new_student_data.research_shared = research_shared
-		students[new_device_id].append(new_student_data)
+		_students_of(new_device_id).append(new_student_data)
 
 
 ## The language `student_code` plays in: their own, or the account's for a student
